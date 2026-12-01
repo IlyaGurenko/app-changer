@@ -1,13 +1,29 @@
-FROM registry.access.redhat.com/ubi9/ubi-minimal:9.5
+FROM quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25 AS builder
+
+USER root
+WORKDIR /project
+COPY . .
+
+RUN sed -i 's/\r$//' ./gradlew \
+    && chown -R 1001:0 /project \
+    && chmod +x ./gradlew
+
+RUN chown -R 1001:0 /project && chmod +x ./gradlew
+
+USER 1001
+RUN ./gradlew build --no-daemon \
+    -Dquarkus.native.enabled=true \
+    -Dquarkus.package.jar.enabled=false \
+    -x test
+
+FROM registry.access.redhat.com/ubi10/ubi-minimal:latest
 
 WORKDIR /work/
-
 RUN mkdir -p /work/logs \
     && chown -R 1001:root /work \
     && chmod -R "g+rwX" /work
 
-COPY --chown=1001:root build/*-runner /work/application
-
+COPY --chown=1001:root --from=builder /project/build/*-runner /work/application
 RUN chmod +x /work/application
 
 EXPOSE 8080
