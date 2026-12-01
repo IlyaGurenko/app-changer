@@ -26,7 +26,7 @@ RUN mkdir -p /work/logs \
 COPY --chown=1001:root --from=builder /project/build/*-runner /work/application
 RUN chmod +x /work/application
 
-EXPOSE 8080
+EXPOSE 8083
 USER 1001
 
 ENTRYPOINT ["./application", "-Dquarkus.http.host=0.0.0.0"]
