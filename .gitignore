@@ -43,3 +43,6 @@ bin/
 .DS_Store
 
 /logs
+*.log
+.env
+*.hprof
