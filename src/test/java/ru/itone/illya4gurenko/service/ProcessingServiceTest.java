@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import ru.itone.illya4gurenko.client.AppControllerClient;
 import ru.itone.illya4gurenko.client.DispatcherClient;
+import ru.itone.illya4gurenko.config.AppConfig;
 import ru.itone.illya4gurenko.dao.ProcedureDao;
 import ru.itone.illya4gurenko.dao.TransDao;
 import ru.itone.illya4gurenko.dto.ProcedureResult;
@@ -27,6 +28,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ProcessingServiceTest {
@@ -245,5 +248,32 @@ class ProcessingServiceTest {
         service.processTransaction(10L);
 
         assertEquals("PROCESSING_ERROR", trans.status);
+    }
+
+    @Test
+    @DisplayName("обработка транзакции при отключенном app-dispatcher без вызова диспетчера")
+    void testProcessTransactionWhenDispatcherDisabled() throws Exception {
+        AppConfig appConfig = Mockito.mock(AppConfig.class);
+        when(appConfig.isDispatcherEnabled()).thenReturn(false);
+        when(appConfig.getDefaultJdbcUrl()).thenReturn("jdbc:postgresql://localhost:5432/itone_db");
+        service.appConfig = appConfig;
+
+        AppChangerTrans trans = new AppChangerTrans();
+        trans.requestId = "r-no-disp";
+        trans.reqData = "{\"requestId\":\"r-no-disp\",\"events\":[{\"systemAccount\":\"ACC1\",\"id\":\"1\",\"operation\":\"CR\"}]}";
+
+        when(appControllerClient.checkAndRouteAccounts(any())).thenReturn(true);
+
+        Connection mockConn = Mockito.mock(Connection.class);
+        when(dynamicDataSourceService.getConnection("jdbc:postgresql://localhost:5432/itone_db")).thenReturn(mockConn);
+        when(procedureDao.executeOnConnection(any(), any()))
+                .thenReturn(new ProcedureResult(0, "OK", Map.of("ACC1", new ProcedureResult.CalculatedBalance(BigDecimal.ONE, BigDecimal.TEN))));
+
+        service.processTransaction(trans);
+
+        assertEquals("READY_TO_SEND", trans.status);
+        assertEquals("SUCCESS", trans.respDesc);
+        verify(dispatcherClient, never()).sendPost(any());
+        verify(dynamicDataSourceService).getConnection("jdbc:postgresql://localhost:5432/itone_db");
     }
 }

@@ -20,8 +20,14 @@ public class AppConfig {
     @ConfigProperty(name = "app.node-id", defaultValue = "162")
     String nodeId;
 
+    @ConfigProperty(name = "app.dispatcher.enabled", defaultValue = "true")
+    boolean dispatcherEnabled;
+
     @ConfigProperty(name = "app.dispatcher.url", defaultValue = "http://localhost:8085/get-datasoure-by-account")
     String dispatcherUrl;
+
+    @ConfigProperty(name = "quarkus.datasource.jdbc.url", defaultValue = "")
+    String defaultJdbcUrl;
 
     @ConfigProperty(name = "app.dispatcher.username", defaultValue = "APP_CHANGER")
     String dispatcherUsername;
@@ -65,5 +71,19 @@ public class AppConfig {
      */
     public String getDispatcherUrl() {
         return dispatcherUrl;
+    }
+
+    /**
+     * признак включенного обращения к app-dispatcher
+     */
+    public boolean isDispatcherEnabled() {
+        return dispatcherEnabled;
+    }
+
+    /**
+     * jdbc url основного источника данных по умолчанию
+     */
+    public String getDefaultJdbcUrl() {
+        return defaultJdbcUrl;
     }
 }

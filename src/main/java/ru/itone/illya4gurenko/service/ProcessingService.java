@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.itone.illya4gurenko.client.AppControllerClient;
 import ru.itone.illya4gurenko.client.DispatcherClient;
+import ru.itone.illya4gurenko.config.AppConfig;
 import ru.itone.illya4gurenko.dao.ProcedureDao;
 import ru.itone.illya4gurenko.dao.TransDao;
 import ru.itone.illya4gurenko.dto.*;
@@ -46,6 +47,9 @@ public class ProcessingService {
     @Inject
     DynamicDataSourceService dynamicDataSourceService;
 
+    @Inject
+    AppConfig appConfig;
+
     /**
      * захват и обработка одной записи в рамках единой транзакции базы данных
      */
@@ -80,14 +84,20 @@ public class ProcessingService {
                 return;
             }
 
-            // получение маппинга счет -> jdbc_url от app-dispatcher
+            // получение маппинга счет -> jdbc_url от app-dispatcher или через локальный fallback
+            boolean dispatcherEnabled = appConfig == null || appConfig.isDispatcherEnabled();
             Map<String, String> routing;
-            try {
-                routing = resolveAccountRouting(trans.requestId, requestDto.events());
-            } catch (Exception e) {
-                log.error("failed to query app-dispatcher for requestId={}", trans.requestId, e);
-                failTransaction(trans, requestDto, "app_dispatcher call failed: " + e.getMessage());
-                return;
+            if (dispatcherEnabled) {
+                try {
+                    routing = resolveAccountRouting(trans.requestId, requestDto.events());
+                } catch (Exception e) {
+                    log.error("failed to query app-dispatcher for requestId={}", trans.requestId, e);
+                    failTransaction(trans, requestDto, "app_dispatcher call failed: " + e.getMessage());
+                    return;
+                }
+            } else {
+                log.debug("app-dispatcher is disabled, routing accounts directly to default datasource");
+                routing = resolveDefaultRouting(requestDto.events());
             }
 
             // обработка событий: проверка пустых url, доступности бд и вызов процедуры
@@ -130,6 +140,22 @@ public class ProcessingService {
                             routingMap.put(acc.trim(), url != null ? url.trim() : null);
                         }
                     }
+                }
+            }
+        }
+        return routingMap;
+    }
+
+    /**
+     * построение карты маршрутизации счетов напрямую в основную бд при отключенном app-dispatcher
+     */
+    private Map<String, String> resolveDefaultRouting(List<RequestEventDto> events) {
+        String defaultUrl = appConfig != null ? appConfig.getDefaultJdbcUrl() : null;
+        Map<String, String> routingMap = new HashMap<>();
+        if (events != null) {
+            for (RequestEventDto ev : events) {
+                if (ev.systemAccount() != null && !ev.systemAccount().isBlank()) {
+                    routingMap.put(ev.systemAccount().trim(), defaultUrl);
                 }
             }
         }
