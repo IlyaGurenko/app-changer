@@ -3,6 +3,7 @@ package ru.itone.illya4gurenko.service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.mockito.Mockito;
 import ru.itone.illya4gurenko.client.AppControllerClient;
 import ru.itone.illya4gurenko.client.DispatcherClient;
@@ -45,6 +46,7 @@ class ProcessingServiceTest {
     @BeforeEach
     void setUp() {
         service = new ProcessingService();
+        service.meterRegistry = new SimpleMeterRegistry();
         service.transDao = transDao;
         service.procedureDao = procedureDao;
         service.appControllerClient = appControllerClient;
@@ -81,6 +83,8 @@ class ProcessingServiceTest {
         service.processTransaction(trans);
 
         assertEquals("ROUTING_ERR", trans.respCode);
+        assertEquals(1.0, service.meterRegistry.get("itone_changer_requests_total")
+                .tag("result", "routing_error").counter().count());
     }
 
     @Test
@@ -128,6 +132,8 @@ class ProcessingServiceTest {
         assertNotNull(respDto);
         assertEquals("SUCCESS", respDto.events().get(0).status());
         assertEquals(BigDecimal.TEN, respDto.events().get(0).data().newTbal());
+        assertEquals(1.0, service.meterRegistry.get("itone_changer_requests_total")
+                .tag("result", "success").counter().count());
     }
 
     @Test

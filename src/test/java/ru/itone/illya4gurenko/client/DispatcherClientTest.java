@@ -1,6 +1,7 @@
 package ru.itone.illya4gurenko.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -45,6 +46,7 @@ class DispatcherClientTest {
         when(httpClient.send(any(), any(HttpResponse.BodyHandler.class))).thenReturn(httpResponse);
 
         DispatcherClient client = new DispatcherClient(appConfig, mapper, httpClient);
+        client.meterRegistry = new SimpleMeterRegistry();
         DispatcherResponseBodyDto result = client.sendPost(Map.of("key", "val"));
 
         assertNotNull(result);
@@ -52,6 +54,8 @@ class DispatcherClientTest {
         assertEquals("Success", result.status());
         assertEquals(1, result.data().datasource().size());
         assertEquals("jdbc:postgresql://db:5432/test", result.data().datasource().get(0).jdbcUrl());
+        assertEquals(1.0, client.meterRegistry.get("itone_changer_dispatcher_lookup_total")
+                .tag("found", "true").counter().count());
     }
 
     @Test
@@ -70,6 +74,7 @@ class DispatcherClientTest {
         when(httpClient.send(any(), any(HttpResponse.BodyHandler.class))).thenReturn(httpResponse);
 
         DispatcherClient client = new DispatcherClient(appConfig, mapper, httpClient);
+        client.meterRegistry = new SimpleMeterRegistry();
         assertThrows(IOException.class, () -> client.sendPost(Map.of()));
     }
 }

@@ -3,6 +3,7 @@ package ru.itone.illya4gurenko.service;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.itone.illya4gurenko.client.AppControllerClient;
@@ -32,6 +33,8 @@ import java.util.Map;
 public class ProcessingService {
     private static final Logger log = LoggerFactory.getLogger(ProcessingService.class);
 
+    private static final String REQUESTS_METRIC = "itone_changer_requests_total";
+
     @Inject
     TransDao transDao;
 
@@ -49,6 +52,9 @@ public class ProcessingService {
 
     @Inject
     AppConfig appConfig;
+
+    @Inject
+    MeterRegistry meterRegistry;
 
     /**
      * захват и обработка одной записи в рамках единой транзакции базы данных
@@ -277,6 +283,7 @@ public class ProcessingService {
         trans.updTs = ZonedDateTime.now();
 
         log.debug("transaction id={} successfully processed -> ready_to_send (desc={})", trans.id, trans.respDesc);
+        countRequest("success");
     }
 
     /**
@@ -299,6 +306,7 @@ public class ProcessingService {
         trans.respCode = "ROUTING_ERR";
         trans.respDesc = safeErrorMsg;
         trans.updTs = ZonedDateTime.now();
+        countRequest("routing_error");
     }
 
     /**
@@ -308,6 +316,15 @@ public class ProcessingService {
         trans.status = "PROCESSING_ERROR";
         trans.respDesc = truncate(errorMsg, 255);
         trans.updTs = ZonedDateTime.now();
+        countRequest("processing_error");
+    }
+
+    /**
+     * учитывает результат обработки Kafka-запроса ({@code success}, {@code routing_error},
+     * {@code processing_error}).
+     */
+    private void countRequest(String result) {
+        meterRegistry.counter(REQUESTS_METRIC, "result", result).increment();
     }
 
     /**
