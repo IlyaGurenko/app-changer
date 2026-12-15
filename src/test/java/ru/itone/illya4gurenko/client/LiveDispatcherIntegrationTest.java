@@ -1,6 +1,7 @@
 package ru.itone.illya4gurenko.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -66,6 +67,7 @@ class LiveDispatcherIntegrationTest {
         AppConfig appConfig = createLiveAppConfig();
         ObjectMapper mapper = new ObjectMapper();
         DispatcherClient client = new DispatcherClient(appConfig, mapper, HttpClient.newHttpClient());
+        injectField(client, "meterRegistry", new SimpleMeterRegistry());
 
         String realRequestId = UUID.randomUUID().toString();
         DispatcherRequestBodyDto request = new DispatcherRequestBodyDto(
@@ -112,8 +114,10 @@ class LiveDispatcherIntegrationTest {
         AppConfig appConfig = createLiveAppConfig();
         ObjectMapper mapper = new ObjectMapper();
         DispatcherClient liveDispatcherClient = new DispatcherClient(appConfig, mapper, HttpClient.newHttpClient());
+        injectField(liveDispatcherClient, "meterRegistry", new SimpleMeterRegistry());
 
         ProcessingService service = new ProcessingService();
+        injectField(service, "meterRegistry", new SimpleMeterRegistry());
 
         // Моки и сервисы
         TransDao transDao = Mockito.mock(TransDao.class);
@@ -121,6 +125,7 @@ class LiveDispatcherIntegrationTest {
         Mockito.when(appControllerClient.checkAndRouteAccounts(Mockito.any())).thenReturn(true);
 
         ProcedureDao procedureDao = new ProcedureDao();
+        injectField(procedureDao, "meterRegistry", new SimpleMeterRegistry());
         DynamicDataSourceService dynamicDataSourceService = new DynamicDataSourceService();
         injectField(dynamicDataSourceService, "defaultJdbcUrl", java.util.Optional.of("jdbc:postgresql://localhost:5432/changer_db"));
         injectField(dynamicDataSourceService, "defaultUsername", java.util.Optional.of("changer_user"));

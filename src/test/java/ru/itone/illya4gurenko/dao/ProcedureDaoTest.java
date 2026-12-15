@@ -5,6 +5,7 @@ import org.hibernate.Session;
 import org.hibernate.jdbc.ReturningWork;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.mockito.Mockito;
 import ru.itone.illya4gurenko.dto.ProcedureResult;
 import ru.itone.illya4gurenko.dto.RequestEventDto;
@@ -49,12 +50,15 @@ class ProcedureDaoTest {
         when(rs.getBigDecimal("newTbal")).thenReturn(BigDecimal.TEN);
 
         ProcedureDao dao = new ProcedureDao();
+        dao.meterRegistry = new SimpleMeterRegistry();
         dao.em = em;
 
         RequestEventDto event = new RequestEventDto("1", "ACC_1", "RUB", BigDecimal.ONE, "PLUS");
         ProcedureResult result = dao.executeChangerDataAccount(List.of(event));
 
         assertEquals(0, result.code());
+        assertEquals(1L, dao.meterRegistry.get("itone_changer_procedure_duration_seconds")
+                .tag("db", "default").tag("result", "success").timer().count());
     }
 
     @Test
@@ -75,6 +79,7 @@ class ProcedureDaoTest {
         when(rs.getBigDecimal("newTbal")).thenReturn(BigDecimal.TEN);
 
         ProcedureDao dao = new ProcedureDao();
+        dao.meterRegistry = new SimpleMeterRegistry();
         RequestEventDto event = new RequestEventDto("1", "ACC_1", "RUB", BigDecimal.ONE, "PLUS");
         ProcedureResult result = dao.executeOnConnection(conn, List.of(event));
 
@@ -102,6 +107,7 @@ class ProcedureDaoTest {
         when(cs.getString(4)).thenReturn("Internal DB Error");
 
         ProcedureDao dao = new ProcedureDao();
+        dao.meterRegistry = new SimpleMeterRegistry();
         dao.em = em;
 
         RequestEventDto event = new RequestEventDto("1", "ACC_1", "RUB", BigDecimal.ONE, "PLUS");

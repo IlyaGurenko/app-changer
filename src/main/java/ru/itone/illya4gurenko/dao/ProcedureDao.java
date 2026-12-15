@@ -3,6 +3,7 @@ package ru.itone.illya4gurenko.dao;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.hibernate.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +20,7 @@ import java.sql.Types;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * вызов хранимой процедуры расчета балансов через курсоры
@@ -29,23 +31,35 @@ public class ProcedureDao {
 
     private static final String CUR_IN_NAME = "cur_in";
     private static final String CUR_OUT_NAME = "cur_out";
+    private static final String PROCEDURE_METRIC = "itone_changer_procedure_duration_seconds";
 
     @Inject
     EntityManager em;
+
+    @Inject
+    MeterRegistry meterRegistry;
 
     /**
      * выполнение процедуры changer_data_account в текущей сессии бд
      */
     public ProcedureResult executeChangerDataAccount(List<RequestEventDto> events) {
+        long startNanos = System.nanoTime();
         Session session = em.unwrap(Session.class);
-        return session.doReturningWork(conn -> {
-            try {
-                return executeInternal(conn, events);
-            } catch (SQLException e) {
-                log.error("sql error during procedure execution", e);
-                return new ProcedureResult(1, e.getMessage(), Map.of());
-            }
-        });
+        try {
+            ProcedureResult result = session.doReturningWork(conn -> {
+                try {
+                    return executeInternal(conn, events);
+                } catch (SQLException e) {
+                    log.error("sql error during procedure execution", e);
+                    return new ProcedureResult(1, e.getMessage(), Map.of());
+                }
+            });
+            recordProcedure(startNanos, "default", result);
+            return result;
+        } catch (RuntimeException e) {
+            recordProcedure(startNanos, "default", null);
+            throw e;
+        }
     }
 
     /**
@@ -56,6 +70,7 @@ public class ProcedureDao {
         if (events == null || events.isEmpty()) {
             return new ProcedureResult(0, "OK", Map.of());
         }
+        long startNanos = System.nanoTime();
         boolean manageTx = false;
         try {
             if (conn.getAutoCommit()) {
@@ -70,6 +85,7 @@ public class ProcedureDao {
             if (manageTx) {
                 conn.commit();
             }
+            recordProcedure(startNanos, "dynamic", result);
             return result;
         } catch (SQLException e) {
             if (manageTx) {
@@ -79,6 +95,7 @@ public class ProcedureDao {
                 }
             }
             log.error("sql error during procedure execution on custom connection", e);
+            recordProcedure(startNanos, "dynamic", null);
             return new ProcedureResult(1, e.getMessage(), Map.of());
         } finally {
             if (manageTx) {
@@ -158,5 +175,15 @@ public class ProcedureDao {
         try (Statement stmt = conn.createStatement()) {
             stmt.execute(sql.toString());
         }
+    }
+
+    /**
+     * фиксирует длительность вызова процедуры и результат ({@code success}/{@code error}).
+     */
+    private void recordProcedure(long startNanos, String db, ProcedureResult result) {
+        String outcome = result != null && result.code() == 0 ? "success" : "error";
+
+        meterRegistry.timer(PROCEDURE_METRIC, "db", db, "result", outcome)
+                .record(System.nanoTime() - startNanos, TimeUnit.NANOSECONDS);
     }
 }

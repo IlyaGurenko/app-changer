@@ -3,6 +3,7 @@ package ru.itone.illya4gurenko.client;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import io.micrometer.core.instrument.MeterRegistry;
 import ru.itone.illya4gurenko.config.AppConfig;
 import ru.itone.illya4gurenko.dto.dispatcher.response.DispatcherResponseBodyDto;
 
@@ -20,9 +21,14 @@ import java.time.Duration;
 @ApplicationScoped
 public class DispatcherClient {
 
+    private static final String LOOKUP_METRIC = "itone_changer_dispatcher_lookup_total";
+
     private final AppConfig appConfig;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
+
+    @Inject
+    MeterRegistry meterRegistry;
 
     @Inject
     public DispatcherClient(AppConfig appConfig, ObjectMapper objectMapper) {
@@ -72,6 +78,25 @@ public class DispatcherClient {
             throw new IOException("Dispatcher returned HTTP " + response.statusCode() + ": " + response.body());
         }
 
-        return objectMapper.readValue(response.body(), DispatcherResponseBodyDto.class);
+        DispatcherResponseBodyDto result = objectMapper.readValue(response.body(), DispatcherResponseBodyDto.class);
+        countLookup(result);
+        return result;
+    }
+
+    /**
+     * учитывает, вернул ли диспетчер хотя бы один маршрут (тег {@code found}).
+     */
+    private void countLookup(DispatcherResponseBodyDto response) {
+        boolean found = response != null
+                && response.data() != null
+                && response.data().datasource() != null
+                && response.data().datasource().stream()
+                        .anyMatch(ds -> ds != null
+                                && ds.account() != null
+                                && !ds.account().isEmpty()
+                                && ds.jdbcUrl() != null
+                                && !ds.jdbcUrl().isBlank());
+
+        meterRegistry.counter(LOOKUP_METRIC, "found", Boolean.toString(found)).increment();
     }
 }
