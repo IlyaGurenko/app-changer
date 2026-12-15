@@ -1,0 +1,30 @@
+quarkus:
+  datasource:
+    db-kind: h2
+    username: sa
+    password: ""
+    jdbc:
+      url: 'jdbc:h2:mem:changer_test_it;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;INIT=CREATE SCHEMA IF NOT EXISTS ACC_APP_CHANGER\;CREATE DOMAIN IF NOT EXISTS "TEXT" AS CLOB\;'
+      min-size: 1
+      max-size: 5
+  hibernate-orm:
+    database:
+      generation: drop-and-create
+  liquibase:
+    migrate-at-start: false
+  kafka:
+    devservices:
+      enabled: false
+  devservices:
+    enabled: false
+  log:
+    file:
+      enabled: false
+    console:
+      enabled: true
+
+app:
+  node-id: 162
+
+kafka:
+  bootstrap-servers: localhost:9092
