@@ -55,7 +55,7 @@ public class AESCryptoService {
         try {
             Config config = ConfigProvider.getConfig();
 
-            Optional<String> keyPathOpt = config.getOptionalValue("crypto.key.path", String.class);
+            Optional<String> keyPathOpt = config.getOptionalValue("app-changer.crypto.key.path", String.class);
             if (keyPathOpt.isPresent() && !keyPathOpt.get().isBlank()) {
                 Path keyFilePath = Paths.get(keyPathOpt.get().trim());
                 if (Files.exists(keyFilePath)) {
@@ -68,10 +68,10 @@ public class AESCryptoService {
                 }
             }
 
-            Optional<String> directKeyOpt = config.getOptionalValue("crypto.key", String.class);
+            Optional<String> directKeyOpt = config.getOptionalValue("app-changer.crypto.key", String.class);
             if (directKeyOpt.isPresent() && !directKeyOpt.get().isBlank()) {
                 byte[] keyBytes = decodeOrDeriveKey(directKeyOpt.get().trim());
-                log.info("AES Crypto Service initialized from 'crypto.key' property.");
+                log.info("AES Crypto Service initialized from 'app-changer.crypto.key' property.");
                 return new SecretKeySpec(keyBytes, ALGORITHM);
             }
 

@@ -11,28 +11,28 @@ import ru.itone.illya4gurenko.security.AESCryptoService;
 @ApplicationScoped
 public class AppConfig {
 
-    @ConfigProperty(name = "kafka.bootstrap-servers", defaultValue = "localhost:9092")
+    @ConfigProperty(name = "app-changer.kafka.bootstrap-servers", defaultValue = "localhost:9092")
     String kafkaBootstrapServers;
 
-    @ConfigProperty(name = "kafka.group-id", defaultValue = "app-changer-group")
+    @ConfigProperty(name = "app-changer.kafka.group-id", defaultValue = "app-changer-group")
     String kafkaGroupId;
 
-    @ConfigProperty(name = "app.node-id", defaultValue = "162")
+    @ConfigProperty(name = "app-changer.node-id", defaultValue = "162")
     String nodeId;
 
-    @ConfigProperty(name = "app.dispatcher.enabled", defaultValue = "true")
+    @ConfigProperty(name = "app-changer.dispatcher.enabled", defaultValue = "true")
     boolean dispatcherEnabled;
 
-    @ConfigProperty(name = "app.dispatcher.url", defaultValue = "http://localhost:8085/get-datasoure-by-account")
+    @ConfigProperty(name = "app-changer.dispatcher.url", defaultValue = "http://localhost:8085/get-datasoure-by-account")
     String dispatcherUrl;
 
     @ConfigProperty(name = "quarkus.datasource.jdbc.url", defaultValue = "")
     String defaultJdbcUrl;
 
-    @ConfigProperty(name = "app.dispatcher.username", defaultValue = "APP_CHANGER")
+    @ConfigProperty(name = "app-changer.dispatcher.username", defaultValue = "APP_CHANGER")
     String dispatcherUsername;
 
-    @ConfigProperty(name = "app.dispatcher.password", defaultValue = "xP7Llfm/e2eItNeGlxNYnQ==")
+    @ConfigProperty(name = "app-changer.dispatcher.password", defaultValue = "xP7Llfm/e2eItNeGlxNYnQ==")
     String dispatcherPassword;
 
     @Inject

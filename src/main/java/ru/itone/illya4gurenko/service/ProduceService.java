@@ -27,7 +27,7 @@ public class ProduceService {
     @Inject
     IoMsgsDao ioMsgsDao;
 
-    @ConfigProperty(name = "app.node-id", defaultValue = "162")
+    @ConfigProperty(name = "app-changer.node-id", defaultValue = "162")
     String nodeId;
 
     /**

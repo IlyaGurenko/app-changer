@@ -23,8 +23,10 @@ quarkus:
     console:
       enabled: true
 
-app:
+app-changer:
   node-id: 162
-
-kafka:
-  bootstrap-servers: localhost:9092
+  kafka:
+    bootstrap-servers: localhost:9092
+  config-server:
+    client:
+      enabled: false

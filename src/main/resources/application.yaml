@@ -1,4 +1,6 @@
 quarkus:
+  application:
+    name: app-changer
   datasource:
     db-kind: postgresql
     username: changer_user
@@ -36,7 +38,7 @@ quarkus:
         level: DEBUG
     file:
       enabled: true
-      path: logs/node-${app.node-id:162}/app.log
+      path: logs/node-${app-changer.node-id:162}/app.log
       level: DEBUG
       format: "%d{yyyy-MM-dd HH:mm:ss,SSS} %-5p [%c{3.}] (%t) %s%e%n"
       rotation:
@@ -47,18 +49,23 @@ quarkus:
   native:
     builder-image: quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25
 
-kafka:
-  bootstrap-servers: ${KAFKA_BROKER_PRIMARY:localhost:9092},${KAFKA_BROKER_STANDBY:localhost:9092}
-  group-id: app-changer-group
-
-app:
+app-changer:
   node-id: 162
+  kafka:
+    bootstrap-servers: ${KAFKA_BROKER_PRIMARY:localhost:9092},${KAFKA_BROKER_STANDBY:localhost:9092}
+    group-id: app-changer-group
   dispatcher:
     enabled: ${DISPATCHER_ENABLED:true}
     url: ${DISPATCHER_URL:http://localhost:8085/get-datasoure-by-account}
     username: ${DISPATCHER_USERNAME:APP_CHANGER}
     password: ${DISPATCHER_PASSWORD:xP7Llfm/e2eItNeGlxNYnQ==}
-
-# AES Ключ шифрования (Base64)
-crypto:
-  key: vtkFKhCzuberXpROnkV/2Q==
+  # AES Ключ шифрования (Base64)
+  crypto:
+    key: vtkFKhCzuberXpROnkV/2Q==
+  # Клиент централизованной конфигурации (sys-config-server)
+  config-server:
+    client:
+      enabled: ${CONFIG_SERVER_ENABLED:true}
+      url: ${CONFIG_SERVER_URL:http://localhost:8888}
+      application: ${CONFIG_SERVER_APPLICATION:app-changer}
+      fail-fast: ${CONFIG_SERVER_FAIL_FAST:false}

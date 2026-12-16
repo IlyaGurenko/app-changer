@@ -25,15 +25,16 @@ quarkus:
   http:
     test-port: 0
 
-app:
+app-changer:
   node-id: 162
+  kafka:
+    bootstrap-servers: localhost:9092
   dispatcher:
     url: http://localhost:8085/get-datasoure-by-account
     username: APP_CHANGER
     password: xP7Llfm/e2eItNeGlxNYnQ==
-
-kafka:
-  bootstrap-servers: localhost:9092
-
-crypto:
-  key: vtkFKhCzuberXpROnkV/2Q==
+  crypto:
+    key: vtkFKhCzuberXpROnkV/2Q==
+  config-server:
+    client:
+      enabled: false
