@@ -1,6 +1,8 @@
 package ru.itone.illya4gurenko.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.Measurement;
+import io.micrometer.core.instrument.Meter;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -14,6 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 
 /**
  * rest-клиент для взаимодействия с сервисом app-dispatcher
@@ -80,6 +83,7 @@ public class DispatcherClient {
 
         DispatcherResponseBodyDto result = objectMapper.readValue(response.body(), DispatcherResponseBodyDto.class);
         countLookup(result);
+        List<Meter> meters = meterRegistry.getMeters();
         return result;
     }
 
