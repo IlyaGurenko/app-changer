@@ -35,6 +35,8 @@ public class ProcessingService {
 
     private static final String REQUESTS_METRIC = "itone_changer_requests_total";
 
+    private static final String OUTCOMES_METRIC = "itone_changer_outcomes_total";
+
     @Inject
     TransDao transDao;
 
@@ -284,6 +286,7 @@ public class ProcessingService {
 
         log.debug("transaction id={} successfully processed -> ready_to_send (desc={})", trans.id, trans.respDesc);
         countRequest("success");
+        countOutcome(allSuccess ? "success" : "error");
     }
 
     /**
@@ -307,6 +310,7 @@ public class ProcessingService {
         trans.respDesc = safeErrorMsg;
         trans.updTs = ZonedDateTime.now();
         countRequest("routing_error");
+        countOutcome("error");
     }
 
     /**
@@ -317,6 +321,7 @@ public class ProcessingService {
         trans.respDesc = truncate(errorMsg, 255);
         trans.updTs = ZonedDateTime.now();
         countRequest("processing_error");
+        countOutcome("error");
     }
 
     /**
@@ -325,6 +330,13 @@ public class ProcessingService {
      */
     private void countRequest(String result) {
         meterRegistry.counter(REQUESTS_METRIC, "result", result).increment();
+    }
+
+    /**
+     * в отличии от countRequest учитывает ошибку, если все события прошли
+     */
+    private void countOutcome(String status) {
+        meterRegistry.counter(OUTCOMES_METRIC, "status", status).increment();
     }
 
     /**
