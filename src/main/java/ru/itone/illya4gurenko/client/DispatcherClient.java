@@ -3,6 +3,15 @@ package ru.itone.illya4gurenko.client;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.Measurement;
 import io.micrometer.core.instrument.Meter;
+import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.Tracer;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
+import io.opentelemetry.context.propagation.TextMapPropagator;
+import io.opentelemetry.context.propagation.TextMapSetter;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -25,6 +34,13 @@ import java.util.List;
 public class DispatcherClient {
 
     private static final String LOOKUP_METRIC = "itone_changer_dispatcher_lookup_total";
+
+    private static final TextMapSetter<HttpRequest.Builder> TRACE_HEADER_SETTER =
+            (carrier, key, value) -> {
+                if (carrier != null && key != null && value != null) {
+                    carrier.header(key, value);
+                }
+            };
 
     private final AppConfig appConfig;
     private final ObjectMapper objectMapper;
@@ -53,38 +69,59 @@ public class DispatcherClient {
      * отправка post запроса к диспетчеру для получения источников данных
      */
     public DispatcherResponseBodyDto sendPost(Object requestBody) throws IOException, InterruptedException {
-        String jsonPayload = objectMapper.writeValueAsString(requestBody);
-        String authHeader = appConfig.getDispatcherBasicAuthHeader();
+        Tracer tracer = GlobalOpenTelemetry.getTracer("app-changer");
+        Span span = tracer.spanBuilder("POST dispatcher")
+                .setSpanKind(SpanKind.CLIENT)
+                .setAttribute("http.request.method", "POST")
+                .setAttribute("url.full", appConfig.getDispatcherUrl())
+                .startSpan();
 
-        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                .uri(URI.create(appConfig.getDispatcherUrl()))
-                .timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .header("Accept", "application/json");
+        try (Scope ignored = span.makeCurrent()) {
+            String jsonPayload = objectMapper.writeValueAsString(requestBody);
+            String authHeader = appConfig.getDispatcherBasicAuthHeader();
 
-        if (authHeader != null && !authHeader.isBlank()) {
-            // передаем стандартный Authorization и кастомный Basic
-            requestBuilder.header("Authorization", authHeader);
-            requestBuilder.header("Basic", authHeader);
+            HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                    .uri(URI.create(appConfig.getDispatcherUrl()))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/json; charset=UTF-8")
+                    .header("Accept", "application/json");
+
+            if (authHeader != null && !authHeader.isBlank()) {
+                // передаем стандартный Authorization и кастомный Basic
+                requestBuilder.header("Authorization", authHeader);
+                requestBuilder.header("Basic", authHeader);
+            }
+
+            // Прокидываем W3C traceparent в app-dispatcher, чтобы связать трейсы.
+            TextMapPropagator propagator = GlobalOpenTelemetry.getPropagators().getTextMapPropagator();
+            propagator.inject(Context.current(), requestBuilder, TRACE_HEADER_SETTER);
+
+            HttpRequest request = requestBuilder
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonPayload, StandardCharsets.UTF_8))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
+            );
+            span.setAttribute("http.response.status_code", response.statusCode());
+
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                span.setStatus(StatusCode.ERROR, "HTTP " + response.statusCode());
+                throw new IOException("Dispatcher returned HTTP " + response.statusCode() + ": " + response.body());
+            }
+
+            DispatcherResponseBodyDto result = objectMapper.readValue(response.body(), DispatcherResponseBodyDto.class);
+            countLookup(result);
+            List<Meter> meters = meterRegistry.getMeters();
+            return result;
+        } catch (IOException | InterruptedException | RuntimeException e) {
+            span.recordException(e);
+            span.setStatus(StatusCode.ERROR, e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            throw e;
+        } finally {
+            span.end();
         }
-
-        HttpRequest request = requestBuilder
-                .POST(HttpRequest.BodyPublishers.ofString(jsonPayload, StandardCharsets.UTF_8))
-                .build();
-
-        HttpResponse<String> response = httpClient.send(
-                request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
-        );
-
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw new IOException("Dispatcher returned HTTP " + response.statusCode() + ": " + response.body());
-        }
-
-        DispatcherResponseBodyDto result = objectMapper.readValue(response.body(), DispatcherResponseBodyDto.class);
-        countLookup(result);
-        List<Meter> meters = meterRegistry.getMeters();
-        return result;
     }
 
     /**
