@@ -1,5 +1,8 @@
 package ru.itone.illya4gurenko.dao;
 
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.context.Scope;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -9,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.itone.illya4gurenko.dto.ProcedureResult;
 import ru.itone.illya4gurenko.dto.RequestEventDto;
+import ru.itone.illya4gurenko.tracing.KafkaTracePropagation;
 
 import java.math.BigDecimal;
 import java.sql.CallableStatement;
@@ -43,22 +47,36 @@ public class ProcedureDao {
      * выполнение процедуры changer_data_account в текущей сессии бд
      */
     public ProcedureResult executeChangerDataAccount(List<RequestEventDto> events) {
+        Span span = KafkaTracePropagation.tracer()
+                .spanBuilder("db procedure changer_data_account")
+                .setAttribute("db.system", "postgresql")
+                .setAttribute("db.operation", "changer_data_account")
+                .setAttribute("db.route", "default")
+                .startSpan();
         long startNanos = System.nanoTime();
         Session session = em.unwrap(Session.class);
-        try {
-            ProcedureResult result = session.doReturningWork(conn -> {
-                try {
-                    return executeInternal(conn, events);
-                } catch (SQLException e) {
-                    log.error("sql error during procedure execution", e);
-                    return new ProcedureResult(1, e.getMessage(), Map.of());
-                }
-            });
-            recordProcedure(startNanos, "default", result);
-            return result;
-        } catch (RuntimeException e) {
-            recordProcedure(startNanos, "default", null);
-            throw e;
+        try (Scope spanScope = span.makeCurrent()) {
+            try {
+                ProcedureResult result = session.doReturningWork(conn -> {
+                    try {
+                        return executeInternal(conn, events);
+                    } catch (SQLException e) {
+                        log.error("sql error during procedure execution", e);
+                        return new ProcedureResult(1, e.getMessage(), Map.of());
+                    }
+                });
+                recordProcedure(startNanos, "default", result);
+                tagSpanResult(span, result);
+                return result;
+            } catch (RuntimeException e) {
+                span.recordException(e);
+                span.setStatus(StatusCode.ERROR,
+                        e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+                recordProcedure(startNanos, "default", null);
+                throw e;
+            }
+        } finally {
+            span.end();
         }
     }
 
@@ -70,40 +88,54 @@ public class ProcedureDao {
         if (events == null || events.isEmpty()) {
             return new ProcedureResult(0, "OK", Map.of());
         }
+        Span span = KafkaTracePropagation.tracer()
+                .spanBuilder("db procedure changer_data_account")
+                .setAttribute("db.system", "postgresql")
+                .setAttribute("db.operation", "changer_data_account")
+                .setAttribute("db.route", "dynamic")
+                .startSpan();
         long startNanos = System.nanoTime();
         boolean manageTx = false;
-        try {
-            if (conn.getAutoCommit()) {
-                conn.setAutoCommit(false);
-                manageTx = true;
+        try (Scope spanScope = span.makeCurrent()) {
+            try {
+                if (conn.getAutoCommit()) {
+                    conn.setAutoCommit(false);
+                    manageTx = true;
+                }
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
-        }
 
-        try {
-            ProcedureResult result = executeInternal(conn, events);
-            if (manageTx) {
-                conn.commit();
-            }
-            recordProcedure(startNanos, "dynamic", result);
-            return result;
-        } catch (SQLException e) {
-            if (manageTx) {
-                try {
-                    conn.rollback();
-                } catch (SQLException ignored) {
+            try {
+                ProcedureResult result = executeInternal(conn, events);
+                if (manageTx) {
+                    conn.commit();
+                }
+                recordProcedure(startNanos, "dynamic", result);
+                tagSpanResult(span, result);
+                return result;
+            } catch (SQLException e) {
+                span.recordException(e);
+                span.setStatus(StatusCode.ERROR,
+                        e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+                if (manageTx) {
+                    try {
+                        conn.rollback();
+                    } catch (SQLException ignored) {
+                    }
+                }
+                log.error("sql error during procedure execution on custom connection", e);
+                recordProcedure(startNanos, "dynamic", null);
+                return new ProcedureResult(1, e.getMessage(), Map.of());
+            } finally {
+                if (manageTx) {
+                    try {
+                        conn.setAutoCommit(true);
+                    } catch (SQLException ignored) {
+                    }
                 }
             }
-            log.error("sql error during procedure execution on custom connection", e);
-            recordProcedure(startNanos, "dynamic", null);
-            return new ProcedureResult(1, e.getMessage(), Map.of());
         } finally {
-            if (manageTx) {
-                try {
-                    conn.setAutoCommit(true);
-                } catch (SQLException ignored) {
-                }
-            }
+            span.end();
         }
     }
 
@@ -174,6 +206,18 @@ public class ProcedureDao {
         }
         try (Statement stmt = conn.createStatement()) {
             stmt.execute(sql.toString());
+        }
+    }
+
+    /**
+     * проставляет код ответа процедуры в span и отмечает ошибку, если код ненулевой.
+     */
+    private void tagSpanResult(Span span, ProcedureResult result) {
+        int code = result != null ? result.code() : -1;
+        span.setAttribute("db.response.code", (long) code);
+        if (result != null && result.code() != 0) {
+            span.setStatus(StatusCode.ERROR,
+                    result.message() != null ? result.message() : "procedure returned code " + result.code());
         }
     }
 

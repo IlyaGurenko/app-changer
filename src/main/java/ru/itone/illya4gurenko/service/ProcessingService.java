@@ -1,11 +1,18 @@
 package ru.itone.illya4gurenko.service;
 
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ru.itone.illya4gurenko.tracing.ChangerTraceContextStore;
+import ru.itone.illya4gurenko.tracing.KafkaTracePropagation;
 import ru.itone.illya4gurenko.client.AppControllerClient;
 import ru.itone.illya4gurenko.client.DispatcherClient;
 import ru.itone.illya4gurenko.config.AppConfig;
@@ -68,8 +75,26 @@ public class ProcessingService {
             return false;
         }
 
-        executeBusinessLogic(trans);
-        return true;
+        Context parent = ChangerTraceContextStore.get(trans.id);
+        Span span = KafkaTracePropagation.tracer()
+                .spanBuilder("changer process transaction")
+                .setSpanKind(SpanKind.INTERNAL)
+                .setParent(parent != null ? parent : Context.root())
+                .setAttribute("changer.transaction.id", trans.id)
+                .startSpan();
+        try (Scope ignored = span.makeCurrent()) {
+            executeBusinessLogic(trans);
+            span.setAttribute("changer.transaction.status", String.valueOf(trans.status));
+            ChangerTraceContextStore.put(trans.id, Context.current());
+            return true;
+        } catch (RuntimeException e) {
+            span.recordException(e);
+            span.setStatus(StatusCode.ERROR,
+                    e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            throw e;
+        } finally {
+            span.end();
+        }
     }
 
     /**

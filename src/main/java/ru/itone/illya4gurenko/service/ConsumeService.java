@@ -35,10 +35,10 @@ public class ConsumeService {
      * разбор входящего json и создание транзакции со статусом received
      */
     @Transactional
-    public void readAndSaveDb(AppChangerConfig config, String rawJson, String recordKey) {
+    public Long readAndSaveDb(AppChangerConfig config, String rawJson, String recordKey) {
         if (rawJson == null || rawJson.isBlank()) {
             log.warn("received empty message from kafka, skipping");
-            return;
+            return null;
         }
 
         String requestId = recordKey;
@@ -61,5 +61,6 @@ public class ConsumeService {
         ioMsgsDao.insertIoMsg(trans.id, config.protocolType, systemId, "IN", rawJson, nodeId);
 
         log.info("persisted transaction: id={}, reqid={}, status=received", trans.id, requestId);
+        return trans.id;
     }
 }
