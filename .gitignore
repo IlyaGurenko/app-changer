@@ -6,10 +6,7 @@ build/
 .kotlin
 
 ### IntelliJ IDEA ###
-.idea/modules.xml
-.idea/jarRepositories.xml
-.idea/compiler.xml
-.idea/libraries/
+.idea/
 *.iws
 *.iml
 *.ipr
@@ -42,7 +39,14 @@ bin/
 ### Mac OS ###
 .DS_Store
 
-/logs
+### Local & Auxiliary Files ###
+logs/
 *.log
+*.http
 .env
 *.hprof
+.ai-notes/
+AGENTS.md
+AGGENTS.md
+CLAUDE.md
+GEMINI.md

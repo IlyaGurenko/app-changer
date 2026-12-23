@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+@DisplayName("Тесты ProduceService")
 class ProduceServiceTest {
 
     private final TransDao transDao = Mockito.mock(TransDao.class);
@@ -31,14 +32,14 @@ class ProduceServiceTest {
     }
 
     @Test
-    @DisplayName("пропуск отправки при null транзакции")
+    @DisplayName("Пропуск отправки при null-транзакции")
     void testDispatchTransactionNull() {
         service.dispatchTransaction(null, producer, "t-out");
         verifyNoInteractions(producer);
     }
 
     @Test
-    @DisplayName("успешная отправка транзакции продюсером")
+    @DisplayName("Успешная отправка транзакции продюсером Kafka")
     void testDispatchTransactionSuccess() {
         AppChangerTrans trans = new AppChangerTrans();
         trans.id = 1L;
@@ -51,7 +52,7 @@ class ProduceServiceTest {
     }
 
     @Test
-    @DisplayName("обработка ошибки в колбэке kafka продюсера")
+    @DisplayName("Обработка ошибки в колбэке Kafka-продюсера")
     void testDispatchTransactionCallbackError() {
         AppChangerTrans trans = new AppChangerTrans();
         trans.id = 3L;
@@ -72,7 +73,7 @@ class ProduceServiceTest {
     }
 
     @Test
-    @DisplayName("обработка исключения при синхронном вызове send")
+    @DisplayName("Обработка исключения при синхронном вызове send")
     void testDispatchTransactionSendThrows() {
         AppChangerTrans trans = new AppChangerTrans();
         trans.id = 4L;
@@ -87,7 +88,7 @@ class ProduceServiceTest {
     }
 
     @Test
-    @DisplayName("отправка следующей транзакции при их отсутствии в очереди")
+    @DisplayName("Отправка следующей транзакции при пустой очереди")
     void testDispatchNextWhenEmpty() {
         when(transDao.acquireNextForSending()).thenReturn(null);
 
@@ -95,7 +96,7 @@ class ProduceServiceTest {
     }
 
     @Test
-    @DisplayName("успешная отправка следующей готовой транзакции")
+    @DisplayName("Успешная отправка следующей готовой транзакции")
     void testDispatchNextWhenRecordPresent() {
         AppChangerTrans trans = new AppChangerTrans();
         trans.id = 2L;

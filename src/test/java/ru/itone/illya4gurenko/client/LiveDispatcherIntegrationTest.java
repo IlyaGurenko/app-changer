@@ -28,7 +28,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@DisplayName("Интеграционный тест: взаимодействие app-changer с живым app-dispatcher")
+@DisplayName("Тесты взаимодействия app-changer с живым app-dispatcher")
 class LiveDispatcherIntegrationTest {
 
     @BeforeEach

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 
+@DisplayName("Тесты IoMsgResource")
 class IoMsgResourceTest {
 
     private final IoMsgsDao ioMsgsDao = Mockito.mock(IoMsgsDao.class);
@@ -25,7 +26,7 @@ class IoMsgResourceTest {
     }
 
     @Test
-    @DisplayName("получение последней записи io_msgs при наличии данных")
+    @DisplayName("Получение последней записи io_msgs при наличии данных")
     void testGetLatestSuccess() {
         IoMsgDto dto = new IoMsgDto(1L, 10L, "req-1", "KAFKA", "GRU", "OUT", "161", ZonedDateTime.now());
         when(ioMsgsDao.findLatest("OUT")).thenReturn(dto);
@@ -39,7 +40,7 @@ class IoMsgResourceTest {
     }
 
     @Test
-    @DisplayName("получение 404 при отсутствии записей io_msgs")
+    @DisplayName("Возврат 404 при отсутствии записей io_msgs")
     void testGetLatestNotFound() {
         when(ioMsgsDao.findLatest("OUT")).thenReturn(null);
 
@@ -49,7 +50,7 @@ class IoMsgResourceTest {
     }
 
     @Test
-    @DisplayName("получение записи io_msgs по requestId при наличии данных")
+    @DisplayName("Получение записи io_msgs по requestId при наличии данных")
     void testGetByRequestIdSuccess() {
         IoMsgDto dto = new IoMsgDto(2L, 11L, "req-2", "KAFKA", "GRU", "IN", "162", ZonedDateTime.now());
         when(ioMsgsDao.findByRequestIdAndDir("req-2", "IN")).thenReturn(dto);
@@ -63,7 +64,7 @@ class IoMsgResourceTest {
     }
 
     @Test
-    @DisplayName("получение 400 при пустых параметрах поиска по requestId")
+    @DisplayName("Возврат 400 при пустых параметрах поиска по requestId")
     void testGetByRequestIdBadRequest() {
         Response response = resource.getByRequestId("", "IN");
 
@@ -71,7 +72,7 @@ class IoMsgResourceTest {
     }
 
     @Test
-    @DisplayName("получение 404 при отсутствии записи по requestId")
+    @DisplayName("Возврат 404 при отсутствии записи по requestId")
     void testGetByRequestIdNotFound() {
         when(ioMsgsDao.findByRequestIdAndDir("missing", "IN")).thenReturn(null);
 

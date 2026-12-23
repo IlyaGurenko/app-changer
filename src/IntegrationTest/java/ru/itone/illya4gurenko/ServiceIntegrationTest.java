@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 
 @QuarkusTest
+@DisplayName("Тесты интеграции сервисов app-changer")
 class ServiceIntegrationTest {
 
     @Inject
@@ -52,7 +53,7 @@ class ServiceIntegrationTest {
     ProcedureDao procedureDao;
 
     @Test
-    @DisplayName("успешная обработка транзакции процессором")
+    @DisplayName("Успешная обработка транзакции в ProcessingService")
     void testProcessTransactionSuccess() throws Exception {
         AppChangerTrans trans = new AppChangerTrans();
         trans.id = 1L;
@@ -83,7 +84,7 @@ class ServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("обработка ошибки процедуры процессором")
+    @DisplayName("Обработка ошибки хранимой процедуры в ProcessingService")
     void testProcessTransactionError() throws Exception {
         AppChangerTrans trans = new AppChangerTrans();
         trans.id = 2L;
@@ -116,7 +117,7 @@ class ServiceIntegrationTest {
 
     @Test
     @Transactional
-    @DisplayName("успешное сохранение входящего сообщения консьюмером")
+    @DisplayName("Успешное сохранение входящего сообщения в ConsumeService")
     void testConsumeSuccess() {
         AppChangerConfig config = new AppChangerConfig();
         config.protocolType = "JSON";
@@ -131,7 +132,7 @@ class ServiceIntegrationTest {
 
     @Test
     @Transactional
-    @DisplayName("пропуск пустого сообщения консьюмером")
+    @DisplayName("Пропуск пустого сообщения в ConsumeService")
     void testConsumeEmpty() {
         AppChangerConfig config = new AppChangerConfig();
         consumeService.readAndSaveDb(config, "", "key-it-empty");
@@ -140,7 +141,7 @@ class ServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("успешная отправка готового ответа продюсером")
+    @DisplayName("Успешная отправка готового ответа в ProduceService")
     void testProduceSuccess() {
         AppChangerTrans trans = new AppChangerTrans();
         trans.id = 50L;
@@ -155,7 +156,7 @@ class ServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("пропуск отправки при отсутствии записей продюсером")
+    @DisplayName("Пропуск отправки при отсутствии записей в ProduceService")
     void testProduceWhenNoRecords() {
         @SuppressWarnings("unchecked")
         KafkaProducer<String, String> producer = Mockito.mock(KafkaProducer.class);

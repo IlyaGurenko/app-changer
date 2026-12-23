@@ -51,7 +51,7 @@ quarkus:
     builder-image: quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25
 
 app-changer:
-  node-id: 162
+  node-id: ${APP_NODE_ID:162}
   kafka:
     bootstrap-servers: ${KAFKA_BROKER_PRIMARY:localhost:9092},${KAFKA_BROKER_STANDBY:localhost:9092}
     group-id: app-changer-group
@@ -62,7 +62,7 @@ app-changer:
     password: ${DISPATCHER_PASSWORD:xP7Llfm/e2eItNeGlxNYnQ==}
   # AES Ключ шифрования (Base64)
   crypto:
-    key: vtkFKhCzuberXpROnkV/2Q==
+    key: ${CRYPTO_KEY:vtkFKhCzuberXpROnkV/2Q==}
   # Клиент централизованной конфигурации (sys-config-server)
   config-server:
     client:

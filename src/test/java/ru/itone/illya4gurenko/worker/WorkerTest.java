@@ -11,10 +11,11 @@ import ru.itone.illya4gurenko.service.ProduceService;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 
+@DisplayName("Тесты фоновых воркеров (ConsumeWorker, ProcessingWorker, ProduceWorker)")
 class WorkerTest {
 
     @Test
-    @DisplayName("остановка и запуск воркера обработки")
+    @DisplayName("Остановка и запуск воркера обработки")
     void testProcessingWorkerStopAndRun() {
         ProcessingWorker worker = new ProcessingWorker();
         worker.processingService = Mockito.mock(ProcessingService.class);
@@ -23,7 +24,7 @@ class WorkerTest {
     }
 
     @Test
-    @DisplayName("одиночный цикл обработки воркера обработки")
+    @DisplayName("Одиночный цикл обработки в ProcessingWorker")
     void testProcessingWorkerRunOnce() {
         ProcessingWorker worker = new ProcessingWorker();
         ProcessingService svc = Mockito.mock(ProcessingService.class);
@@ -37,7 +38,7 @@ class WorkerTest {
     }
 
     @Test
-    @DisplayName("инициализация и остановка воркера консьюмера")
+    @DisplayName("Инициализация и остановка воркера консьюмера")
     void testConsumeWorkerInitAndStop() {
         ConsumeWorker worker = new ConsumeWorker();
         AppChangerConfig config = new AppChangerConfig();
@@ -47,7 +48,7 @@ class WorkerTest {
     }
 
     @Test
-    @DisplayName("инициализация и остановка воркера продюсера")
+    @DisplayName("Инициализация и остановка воркера продюсера")
     void testProduceWorkerInitAndStop() {
         ProduceWorker worker = new ProduceWorker();
         worker.produceService = Mockito.mock(ProduceService.class);
@@ -61,7 +62,7 @@ class WorkerTest {
     }
 
     @Test
-    @DisplayName("одиночный цикл отправки воркера продюсера")
+    @DisplayName("Одиночный цикл отправки в ProduceWorker")
     void testProduceWorkerRunOnce() {
         ProduceWorker worker = new ProduceWorker();
         ProduceService svc = Mockito.mock(ProduceService.class);

@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 @QuarkusTest
+@DisplayName("Тесты Panache DAO (TransDao, IoMsgsDao, ConfigDao)")
 class PanacheDaoTest {
 
     @Inject
@@ -34,7 +35,7 @@ class PanacheDaoTest {
 
     @Test
     @Transactional
-    @DisplayName("сохранение входящей транзакции")
+    @DisplayName("Сохранение входящей транзакции")
     void testInsertReceivedAndFind() {
         AppChangerTrans trans = transDao.insertReceived("JSON", "GRU", "req-test-1", "BALANCE", "{}");
         assertNotNull(trans.id);
@@ -42,7 +43,7 @@ class PanacheDaoTest {
 
     @Test
     @Transactional
-    @DisplayName("поиск транзакции по id")
+    @DisplayName("Поиск транзакции по идентификатору")
     void testFindById() {
         AppChangerTrans trans = transDao.insertReceived("JSON", "GRU", "req-test-2", "BALANCE", "{}");
         AppChangerTrans found = transDao.findById(trans.id);
@@ -51,7 +52,7 @@ class PanacheDaoTest {
 
     @Test
     @Transactional
-    @DisplayName("сохранение записи io_msgs")
+    @DisplayName("Сохранение записи аудита io_msgs")
     void testInsertIoMsg() {
         ioMsgsDao.insertIoMsg(1L, "JSON", "GRU", "IN", "{}", "162");
         assertNotNull(ioMsgsDao);
@@ -59,7 +60,7 @@ class PanacheDaoTest {
 
     @Test
     @Transactional
-    @DisplayName("поиск конфигурации по несуществующему systemId")
+    @DisplayName("Поиск конфигурации по несуществующему systemId")
     void testConfigDao() {
         AppChangerConfig config = configDao.findBySystemId("NON_EXISTING");
         assertNull(config);
@@ -67,7 +68,7 @@ class PanacheDaoTest {
 
     @Test
     @Transactional
-    @DisplayName("захват транзакции на обработку при пустой базе")
+    @DisplayName("Захват транзакции на обработку при пустой базе")
     void testAcquireNextForProcessingWhenEmpty() {
         AppChangerTrans trans = transDao.acquireNextForProcessing();
         assertNull(trans);
@@ -75,7 +76,7 @@ class PanacheDaoTest {
 
     @Test
     @Transactional
-    @DisplayName("захват транзакции на обработку при наличии записей")
+    @DisplayName("Захват транзакции на обработку при наличии записей")
     void testAcquireNextForProcessingWhenPresent() {
         transDao.insertReceived("JSON", "GRU", "req-test-proc", "BALANCE", "{}");
         AppChangerTrans acquired = transDao.acquireNextForProcessing();
@@ -84,7 +85,7 @@ class PanacheDaoTest {
 
     @Test
     @Transactional
-    @DisplayName("захват транзакции на отправку при пустой базе")
+    @DisplayName("Захват транзакции на отправку при пустой базе")
     void testAcquireNextForSendingWhenEmpty() {
         AppChangerTrans trans = transDao.acquireNextForSending();
         assertNull(trans);
@@ -92,7 +93,7 @@ class PanacheDaoTest {
 
     @Test
     @Transactional
-    @DisplayName("захват транзакции на отправку при наличии записей")
+    @DisplayName("Захват транзакции на отправку при наличии записей")
     void testAcquireNextForSendingWhenPresent() {
         AppChangerTrans trans = transDao.insertReceived("JSON", "GRU", "req-test-send", "BALANCE", "{}");
         trans.status = "READY_TO_SEND";
@@ -102,7 +103,7 @@ class PanacheDaoTest {
 
     @Test
     @Transactional
-    @DisplayName("поиск последней записи io_msgs по направлению и requestId")
+    @DisplayName("Поиск последней записи io_msgs по направлению и requestId")
     void testFindLatestIoMsgByDir() {
         AppChangerTrans trans = transDao.insertReceived("KAFKA", "GRU", "req-io-latest", "BALANCE", "{}");
         ioMsgsDao.insertIoMsg(trans.id, "KAFKA", "GRU", "IN", "{}", "161");

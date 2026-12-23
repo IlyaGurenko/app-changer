@@ -20,11 +20,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-@DisplayName("Тестирование DispatcherClient")
+@DisplayName("Тесты DispatcherClient")
 class DispatcherClientTest {
 
     @Test
-    @DisplayName("успешная отправка запроса и десериализация ответа")
+    @DisplayName("Успешная отправка запроса и десериализация ответа диспетчера")
     @SuppressWarnings("unchecked")
     void testSendPostSuccess() throws Exception {
         AppConfig appConfig = Mockito.mock(AppConfig.class);
@@ -59,7 +59,7 @@ class DispatcherClientTest {
     }
 
     @Test
-    @DisplayName("обработка ошибки HTTP статуса от диспетчера")
+    @DisplayName("Обработка ошибки HTTP-статуса от диспетчера")
     @SuppressWarnings("unchecked")
     void testSendPostHttpError() throws Exception {
         AppConfig appConfig = Mockito.mock(AppConfig.class);

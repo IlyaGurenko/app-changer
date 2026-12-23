@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+@DisplayName("Тесты ConsumeService")
 class ConsumeServiceTest {
 
     private final TransDao transDao = Mockito.mock(TransDao.class);
@@ -29,7 +30,7 @@ class ConsumeServiceTest {
     }
 
     @Test
-    @DisplayName("пропуск сохранения при пустом входящем json")
+    @DisplayName("Пропуск сохранения при пустом входящем JSON")
     void testReadAndSaveDbBlankJson() {
         AppChangerConfig config = new AppChangerConfig();
         service.readAndSaveDb(config, "", "key-1");
@@ -38,7 +39,7 @@ class ConsumeServiceTest {
     }
 
     @Test
-    @DisplayName("успешное чтение и сохранение валидного json в базу")
+    @DisplayName("Успешное чтение и сохранение валидного JSON в базу данных")
     void testReadAndSaveDbValidJson() {
         AppChangerConfig config = new AppChangerConfig();
         config.protocolType = "JSON";
@@ -56,7 +57,7 @@ class ConsumeServiceTest {
     }
 
     @Test
-    @DisplayName("сохранение невалидного json с фоллбэком на kafka ключ")
+    @DisplayName("Сохранение невалидного JSON с фоллбэком на ключ Kafka")
     void testReadAndSaveDbInvalidJsonFallback() {
         AppChangerConfig config = new AppChangerConfig();
         config.protocolType = "JSON";

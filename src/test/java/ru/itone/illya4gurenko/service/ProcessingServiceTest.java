@@ -33,6 +33,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@DisplayName("Тесты ProcessingService")
 class ProcessingServiceTest {
 
     private final TransDao transDao = Mockito.mock(TransDao.class);
@@ -55,13 +56,13 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("обработка null транзакции")
+    @DisplayName("Обработка null-транзакции без выброса исключения")
     void testProcessTransactionNull() {
         assertDoesNotThrow(() -> service.processTransaction((AppChangerTrans) null));
     }
 
     @Test
-    @DisplayName("обработка транзакции с пустыми данными запроса")
+    @DisplayName("Обработка транзакции с пустыми данными запроса")
     void testProcessTransactionBlankReqData() {
         AppChangerTrans trans = new AppChangerTrans();
         trans.reqData = "";
@@ -72,7 +73,7 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("обработка отклонения маршрутизации контроллером")
+    @DisplayName("Обработка отклонения маршрутизации контроллером")
     void testProcessTransactionRoutingRejected() {
         AppChangerTrans trans = new AppChangerTrans();
         trans.requestId = "r-route";
@@ -88,7 +89,7 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("обработка ошибки вызова app-dispatcher")
+    @DisplayName("Обработка ошибки вызова app-dispatcher")
     void testProcessTransactionDispatcherCallFailed() throws Exception {
         AppChangerTrans trans = new AppChangerTrans();
         trans.requestId = "r-disp-err";
@@ -104,7 +105,7 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("успешная обработка транзакции с получением датасорса от диспетчера")
+    @DisplayName("Успешная обработка транзакции с получением датасорса от диспетчера")
     void testProcessTransactionSuccess() throws Exception {
         AppChangerTrans trans = new AppChangerTrans();
         trans.requestId = "r-ok";
@@ -137,7 +138,7 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("обработка пустого jdbc_url от диспетчера -> ошибка EMPTY_JDBC_URL")
+    @DisplayName("Обработка пустого jdbc_url от диспетчера с ошибкой EMPTY_JDBC_URL")
     void testProcessTransactionEmptyJdbcUrl() throws Exception {
         AppChangerTrans trans = new AppChangerTrans();
         trans.requestId = "r-empty-url";
@@ -163,7 +164,7 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("обработка недоступной базы данных -> ошибка DB_UNREACHABLE")
+    @DisplayName("Обработка недоступной базы данных с ошибкой DB_UNREACHABLE")
     void testProcessTransactionDbUnreachable() throws Exception {
         AppChangerTrans trans = new AppChangerTrans();
         trans.requestId = "r-unreach";
@@ -192,7 +193,7 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("обработка ошибки выполнения хранимой процедуры")
+    @DisplayName("Обработка ошибки выполнения хранимой процедуры")
     void testProcessTransactionProcedureFailure() throws Exception {
         AppChangerTrans trans = new AppChangerTrans();
         trans.requestId = "r-fail";
@@ -219,7 +220,7 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("попытка обработки следующей транзакции при их отсутствии")
+    @DisplayName("Попытка обработки следующей транзакции при их отсутствии")
     void testProcessNextWhenNoRecords() {
         when(transDao.acquireNextForProcessing()).thenReturn(null);
 
@@ -227,7 +228,7 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("успешный запуск обработки следующей имеющейся транзакции")
+    @DisplayName("Успешный запуск обработки следующей имеющейся транзакции")
     void testProcessNextWhenRecordPresent() {
         AppChangerTrans trans = new AppChangerTrans();
         trans.reqData = "";
@@ -237,7 +238,7 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("обработка транзакции по несуществующему id")
+    @DisplayName("Обработка транзакции по несуществующему идентификатору")
     void testProcessTransactionByIdNull() {
         when(transDao.findById(999L)).thenReturn(null);
 
@@ -245,7 +246,7 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("обработка транзакции по существующему id")
+    @DisplayName("Обработка транзакции по существующему идентификатору")
     void testProcessTransactionByIdFound() {
         AppChangerTrans trans = new AppChangerTrans();
         trans.reqData = "";
@@ -257,7 +258,7 @@ class ProcessingServiceTest {
     }
 
     @Test
-    @DisplayName("обработка транзакции при отключенном app-dispatcher без вызова диспетчера")
+    @DisplayName("Обработка транзакции при отключенном app-dispatcher без вызова диспетчера")
     void testProcessTransactionWhenDispatcherDisabled() throws Exception {
         AppConfig appConfig = Mockito.mock(AppConfig.class);
         when(appConfig.isDispatcherEnabled()).thenReturn(false);

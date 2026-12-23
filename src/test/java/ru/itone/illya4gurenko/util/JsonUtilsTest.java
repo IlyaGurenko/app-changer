@@ -6,16 +6,17 @@ import ru.itone.illya4gurenko.dto.ErrorDto;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@DisplayName("Тесты JsonUtils")
 class JsonUtilsTest {
 
     @Test
-    @DisplayName("получение сконфигурированного ObjectMapper")
+    @DisplayName("Получение сконфигурированного ObjectMapper")
     void testGetMapper() {
         assertNotNull(JsonUtils.getMapper());
     }
 
     @Test
-    @DisplayName("сериализация объекта в json")
+    @DisplayName("Сериализация объекта в JSON")
     void testToJson() {
         ErrorDto dto = new ErrorDto("400", "Bad request");
         String json = JsonUtils.toJson(dto);
@@ -23,7 +24,7 @@ class JsonUtilsTest {
     }
 
     @Test
-    @DisplayName("успешная десериализация из json в объект")
+    @DisplayName("Успешная десериализация объекта из JSON")
     void testFromJson() {
         String json = "{\"code\":\"200\",\"message\":\"OK\"}";
         ErrorDto dto = JsonUtils.fromJson(json, ErrorDto.class);
@@ -31,7 +32,7 @@ class JsonUtilsTest {
     }
 
     @Test
-    @DisplayName("выброс исключения при десериализации некорректного json")
+    @DisplayName("Выброс исключения при десериализации некорректного JSON")
     void testFromJsonException() {
         assertThrows(RuntimeException.class, () -> JsonUtils.fromJson("invalid-json", ErrorDto.class));
     }

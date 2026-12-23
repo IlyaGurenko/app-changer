@@ -22,10 +22,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+@DisplayName("Тесты ProcedureDao")
 class ProcedureDaoTest {
 
     @Test
-    @DisplayName("успешное выполнение хранимой процедуры пересчета балансов")
+    @DisplayName("Успешное выполнение хранимой процедуры пересчета балансов")
     void testExecuteChangerDataAccountSuccess() throws Exception {
         EntityManager em = Mockito.mock(EntityManager.class);
         Session session = Mockito.mock(Session.class);
@@ -62,7 +63,7 @@ class ProcedureDaoTest {
     }
 
     @Test
-    @DisplayName("успешное выполнение на внешнем соединении executeOnConnection")
+    @DisplayName("Успешное выполнение хранимой процедуры на внешнем соединении executeOnConnection")
     void testExecuteOnConnectionSuccess() throws Exception {
         Connection conn = Mockito.mock(Connection.class);
         Statement stmt = Mockito.mock(Statement.class);
@@ -87,7 +88,7 @@ class ProcedureDaoTest {
     }
 
     @Test
-    @DisplayName("обработка возврата кода ошибки из хранимой процедуры")
+    @DisplayName("Обработка возврата кода ошибки из хранимой процедуры")
     void testExecuteChangerDataAccountProcedureErrorCode() throws Exception {
         EntityManager em = Mockito.mock(EntityManager.class);
         Session session = Mockito.mock(Session.class);

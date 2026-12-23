@@ -7,11 +7,11 @@ import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@DisplayName("Тестирование AESCryptoService")
+@DisplayName("Тесты AESCryptoService")
 class AESCryptoServiceTest {
 
     @Test
-    @DisplayName("цикл шифрование -> расшифрование")
+    @DisplayName("Цикл шифрования и расшифрования строки")
     void testEncryptDecryptCycle() {
         AESCryptoService cryptoService = AESCryptoService.getInstance();
         String originalPass = "SecretPassword123!";
@@ -25,7 +25,7 @@ class AESCryptoServiceTest {
     }
 
     @Test
-    @DisplayName("формирование Basic Auth заголовка")
+    @DisplayName("Формирование заголовка Basic Auth с расшифрованным паролем")
     void testBuildBasicAuthHeader() {
         AESCryptoService cryptoService = AESCryptoService.getInstance();
         String login = "APP_CHANGER";
@@ -43,7 +43,7 @@ class AESCryptoServiceTest {
     }
 
     @Test
-    @DisplayName("обработка некорректного Base64 при расшифровании")
+    @DisplayName("Обработка некорректного Base64 при расшифровании")
     void testDecryptInvalidBase64() {
         AESCryptoService cryptoService = AESCryptoService.getInstance();
         assertThrows(RuntimeException.class, () -> cryptoService.decrypt("INVALID_NOT_BASE64!@#$"));
