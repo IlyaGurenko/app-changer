@@ -1,294 +1,157 @@
-# App Changer Service
+# app-changer
 
-Высокопроизводительный микросервис асинхронного процессинга и расчета банковских балансов по счетам с динамической маршрутизацией через **app-dispatcher**, очередями **Apache Kafka** и выполнением хранимых процедур в целевых базах данных **PostgreSQL**.
+Ядро расчёта банковских балансов в составе `itone-pipeline`. Вычитывает пакеты запросов из Kafka (`gru.balance.request`), получает JDBC-маршруты счетов у `app-dispatcher`, вызывает хранимую процедуру `changer_data_account` в целевых БД PostgreSQL и отправляет ответы в Kafka (`gru.balance.response`).
 
-Реализован на **Java 25** и **Quarkus 3.26.4** с полной поддержкой компиляции в **GraalVM Native Image** (Mandrel 25, UBI 10), **Hibernate ORM with Panache** и **Liquibase**.
+## Стек
 
----
+| Компонент | Технология |
+|---|---|
+| Язык и сборка | Java 25, Gradle 9.1.0, поддержка GraalVM Native Image (Mandrel JDK 25) |
+| Фреймворк | Quarkus 3.26.4 (`arc`, `rest`, `rest-jackson`, `config-yaml`) |
+| БД и миграции | PostgreSQL 16 (`quarkus-jdbc-postgresql`), Hibernate ORM with Panache, Liquibase |
+| Брокер сообщений | Apache Kafka (`quarkus-kafka-client`) |
+| Метрики и трейсинг | Micrometer + Prometheus (`quarkus-micrometer-registry-prometheus`), OpenTelemetry OTLP gRPC (`quarkus-opentelemetry`) |
+| Логирование | JBoss LogManager (`quarkus.log.*` в `application.yaml`) |
 
-## Архитектура и схема работы
+## Архитектура и логика работы
 
-Сервис функционирует по принципу конвейера (Pipeline) в трех независимых изолированных фоновых воркерах, поддерживающих распределенную обработку через `FOR UPDATE SKIP LOCKED`:
+При старте `AppChangerMain` (`@QuarkusMain`) загружает запись `SYSTEMID = 'GRU'` из `"ACC_APP_CHANGER"."APP_CHANGER_CONFIG"`, через `KafkaTopicManager` проверяет или создаёт входной и выходной топики (по 4 партиции) и запускает три фоновых воркера. При `ShutdownEvent` воркеры корректно останавливаются.
 
-```text
-              [ Kafka Topic IN: gru.balance.request ]
-                                 │
-                                 ▼
-                     ┌───────────────────────┐
-                     │     ConsumeWorker     │
-                     └───────────────────────┘
-                                 │
-                                 ▼
-   ┌───────────────────────────────────────────────────────────┐
-   │  Таблица APP_CHANGER_TRANS (STATUS: 'RECEIVED')           │
-   │  └──► Аудит: APP_CHANGER_IO_MSGS (DIR: 'IN')              │
-   └───────────────────────────────────────────────────────────┘
-                                 │
-                                 ▼
-                     ┌───────────────────────┐
-                     │   ProcessingWorker    │ (FOR UPDATE SKIP LOCKED)
-                     └───────────────────────┘
-                                 │
-        1. Запрос роутинга счетов (HTTP POST + AES Basic Auth)
-                                 ▼
-                     ┌───────────────────────┐
-                     │    app-dispatcher     │ (порт 8085)
-                     └───────────────────────┘
-                                 │
-            ┌────────────────────┴────────────────────┐
-            ▼                                         ▼
-   [ jdbc_url пустой/null ]                 [ jdbc_url найден ]
-            │                                         │
-            ▼                                         ▼
-   Ошибка: EMPTY_JDBC_URL                    Подключение к целевой БД
-   ("Не найден JDBC URL для счета")        (DynamicDataSourceService, timeout 3s)
-                                                      │
-                                           ┌──────────┴──────────┐
-                                           ▼                     ▼
-                                  [ База недоступна ]   [ База доступна ]
-                                           │                     │
-                                           ▼                     ▼
-                                 Ошибка: DB_UNREACHABLE   Вызов процедуры
-                                 ("Целевая БД...")        changer_data_account
-                                           │                     │
-            ┌──────────────────────────────┴─────────────────────┘
-            ▼
-   ┌───────────────────────────────────────────────────────────┐
-   │  Таблица APP_CHANGER_TRANS (STATUS: 'READY_TO_SEND')      │
-   │  (Сформирован JSON-ответ: SUCCESS или статус с ошибками)  │
-   └───────────────────────────────────────────────────────────┘
-                                 │
-                                 ▼
-                     ┌───────────────────────┐
-                     │     ProduceWorker     │ (FOR UPDATE SKIP LOCKED)
-                     └───────────────────────┘
-                                 │
-                                 ▼
-              [ Kafka Topic OUT: gru.balance.response ]
-                                 │
-                                 ▼
-   ┌───────────────────────────────────────────────────────────┐
-   │  Таблица APP_CHANGER_TRANS (STATUS: 'COMPLETED')          │
-   │  └──► Аудит: APP_CHANGER_IO_MSGS (DIR: 'OUT')             │
-   └───────────────────────────────────────────────────────────┘
-```
+Основные пакеты (`ru.itone.illya4gurenko`):
 
----
+- `worker` — `ConsumeWorker` (опрос входного топика Kafka, `commitSync`), `ProcessingWorker` (цикл обработки записей в статусе `RECEIVED`), `ProduceWorker` (цикл отправки записей `READY_TO_SEND` в выходной топик).
+- `service`:
+  - `ConsumeService` — разбирает метаданные сообщения, создаёт запись в `APP_CHANGER_TRANS` (`RECEIVED`) и запись аудита в `APP_CHANGER_IO_MSGS` (`DIR = 'IN'`).
+  - `ProcessingService` — захватывает транзакцию через `FOR UPDATE SKIP LOCKED`, проверяет счета в `AppControllerClient`, запрашивает маршруты у `app-dispatcher` (либо использует основную БД при `app-changer.dispatcher.enabled=false`), группирует события по `jdbcUrl`, вызывает процедуру и сохраняет JSON-ответ со статусом `READY_TO_SEND`. Ошибки уровня события: `EMPTY_JDBC_URL` (пустой URL), `DB_UNREACHABLE` (ошибка подключения к целевой БД). Ошибка маршрутизации формирует ответ `ROUTING_ERR`, технический сбой переводит транзакцию в `PROCESSING_ERROR`.
+  - `DynamicDataSourceService` — переиспользует пул `AgroalDataSource` для основной БД и открывает прямое JDBC-подключение (`connectTimeout=3s`, `socketTimeout=5s`, `loginTimeout=3s`) для внешних URL.
+  - `ProduceService` — захватывает транзакцию `READY_TO_SEND`, публикует ответ в Kafka, записывает аудит `DIR = 'OUT'` и переводит транзакцию в `COMPLETED`.
+- `client` — `DispatcherClient` (HTTP POST в `app-dispatcher` с заголовками `Authorization` и `Basic`, проброс W3C `traceparent`), `AppControllerClient` (локальная валидация непустых счетов).
+- `security` — `AESCryptoService` (AES-дешифрование `app-changer.dispatcher.password` ключом из файла `app-changer.crypto.key.path` или свойства `app-changer.crypto.key`).
+- `dao`, `entity` — `ConfigDao`, `TransDao`, `IoMsgsDao`, `ProcedureDao` (открывает курсор `cur_in`, вызывает `CALL "ACC_APP_CHANGER".changer_data_account(?, ?, ?, ?)`, читает `cur_out`).
+- `kafka` — `KafkaConsumerFactory`, `KafkaProducerFactory`, `KafkaTopicManager`.
+- `config` — `AppConfig`, `ConfigServerConfigSource` (MicroProfile `ConfigSource` с приоритетом `ordinal = 260`).
+- `controller` — `IoMsgResource`.
 
-## Стек технологий
+Бизнес-метрики Micrometer: `itone_changer_requests_total`, `itone_changer_outcomes_total`, `itone_changer_dispatcher_lookup_total`, `itone_changer_procedure_duration_seconds`.
 
-* **Язык:** Java 25 (Records, Pattern Matching, Foreign Function & Memory API, Virtual Threads ready)
-* **Фреймворк:** Quarkus 3.26.4 (Quarkus REST, Jackson, Panache, Agroal)
-* **Нативная компиляция:** Mandrel / GraalVM (базовый сборочный образ `ubi10-quarkus-mandrel-builder-image:jdk-25`, рантайм `ubi9-minimal:9.5`)
-* **Базы данных:** PostgreSQL 16 (с поддержкой георезервирования и динамических источников данных)
-* **Криптография:** AES/ECB/PKCS5Padding (128/256 бит Base64) для дешифрования секретов и Basic Auth
-* **ORM и миграции:** Hibernate ORM with Panache, Liquibase
-* **Очереди сообщений:** Apache Kafka (KRaft режим)
-* **Сборщик:** Gradle 9.1
+Объекты БД (схема `"ACC_APP_CHANGER"`, миграции Liquibase `db/changelog/db.changelog-master.yaml`, служебные таблицы `databasechangelog_changer` / `databasechangeloglock_changer`):
 
----
+- `APP_CHANGER_CONFIG` — параметры топиков (`PROTOCOL_IN`, `PROTOCOL_OUT`, `STATUS_IN`, `STATUS_OUT`), по умолчанию создаётся запись для `SYSTEMID = 'GRU'`.
+- `APP_CHANGER_TRANS` — транзакции (`RECEIVED`, `READY_TO_SEND`, `COMPLETED`, `PROCESSING_ERROR`), составной индекс `IDX_TRANS_STATUS_ID` (`STATUS`, `ID`).
+- `APP_CHANGER_IO_MSGS` — аудит сообщений (`DIR = 'IN' | 'OUT'`, `NODE_ID`, `INS_TS`).
+- Процедура `"ACC_APP_CHANGER".changer_data_account` — расчёт балансов по операциям `CR`, `DR`, `ZR`.
 
-## Порты и сетевая архитектура
+Топики Kafka (из `APP_CHANGER_CONFIG`):
 
-Все сервисы объединены через общую внешнюю Docker-сеть `food_bridge`:
+- Входящий (`PROTOCOL_IN`): `gru.balance.request`
+- Исходящий (`PROTOCOL_OUT`): `gru.balance.response`
 
-| Контейнер / Сервис | Назначение | Порт хоста | Внутренний порт |
-| :--- | :--- | :--- | :--- |
-| **`app_changer_1`** | Экземпляр 1 (Нода 161, Native / JVM) | `8080` | `8080` |
-| **`app_changer_2`** | Экземпляр 2 (Нода 162, Native / JVM) | `8081` | `8080` |
-| **`app-dispatcher`** | Сервис диспетчеризации и роутинга счетов | `8085` | `8085` |
-| **`postgres_changer`**| База данных PostgreSQL для app-changer | `5432` | `5432` |
-| **`test_kafka`** | Брокер Kafka (KRaft режим) | `9092` | `9092`, `29092` |
+## API и эндпоинты
 
----
+Порт по умолчанию: `8080`. Авторизация на входящих HTTP-эндпоинтах не требуется.
 
-## Интеграция с сервисом app-dispatcher
+| Метод | Путь | Параметры | Назначение |
+|---|---|---|---|
+| `GET` | `/api/io-msgs/latest` | `dir` (опционально: `IN` или `OUT`) | Последняя запись аудита из `APP_CHANGER_IO_MSGS` (`404`, если записей нет) |
+| `GET` | `/api/io-msgs/by-request` | `requestId`, `dir` (обязательны) | Запись аудита по `requestId` и направлению (`400` при пустых параметрах, `404` если не найдено) |
+| `GET` | `/q/metrics` | — | Метрики в формате Prometheus |
 
-Сервис `app-changer` динамически запрашивает маршрутизацию для всех уникальных счетов из входящего пакета (`events`) у сервиса `app-dispatcher`:
+Расширение `quarkus-smallrye-health` не подключено, эндпоинты `/q/health` в этом сервисе не экспонируются.
 
-### 1. Безопасность и авторизация (AES + HTTP Basic)
-* Запросы отправляются по протоколу HTTP с заголовками `Authorization: Basic <base64>` и дублирующим `Basic: <base64>`.
-* Пароль учетной записи хранится в зашифрованном виде (Base64) без префикса `ENC(...)`.
-* Сервис `AESCryptoService` расшифровывает пароль на лету с использованием симметричного ключа (`crypto.key` или файла `crypto.key.path`).
-* Дефолтный мастер-ключ AES: `vtkFKhCzuberXpROnkV/2Q==`.
+## Конфигурация
 
-### 2. Логика маршрутизации и обработка ошибок
-1. **`EMPTY_JDBC_URL`:**
-   Если `app-dispatcher` вернул пустой или `null` адрес JDBC URL для счета, обработка счета прерывается со статусом `EMPTY_JDBC_URL` и сообщением *"Не найден JDBC URL для счета"*.
-2. **`DB_UNREACHABLE`:**
-   При попытке установить соединение с целевой БД используется быстрый таймаут подключения (3 секунды). Если база данных недоступна, событие помечается кодом `DB_UNREACHABLE` и сообщением *"Целевая БД недоступна"*.
-3. **`SUCCESS`:**
-   При успешном подключении вызывается хранимая процедура `changer_data_account(cur_in, cur_out)`. Рассчитанные остатки (`CR`, `DR`, `ZR`) и реквизиты записываются в результат со статусом `SUCCESS`. Если `jdbcUrl` совпадает с локальной БД сервиса, соединение повторно берется из дефолтного пула `AgroalDataSource`.
+Локальный `src/main/resources/application.yaml` настроен на `localhost`:
 
----
+- PostgreSQL: `jdbc:postgresql://${PG_HOST_PRIMARY:localhost}:${PG_PORT_PRIMARY:5432},${PG_HOST_STANDBY:localhost}:${PG_PORT_STANDBY:5432}/changer_db?targetServerType=primary...`, пользователь `changer_user`, пароль `root`.
+- Kafka: `KAFKA_BROKER_PRIMARY` / `KAFKA_BROKER_STANDBY` (`localhost:9092`), `app-changer.kafka.group-id=app-changer-group`.
+- Трейсинг OpenTelemetry: управляется стандартными переменными Quarkus (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SDK_DISABLED`, `quarkus.otel.*`).
 
-## Георезервирование (High Availability)
+Свойства `app-changer.*`:
 
-Сервис поддерживает автоматический failover для БД и брокеров Kafka без перезапуска приложения:
+| Свойство | По умолчанию | Назначение |
+|---|---|---|
+| `app-changer.node-id` | `${APP_NODE_ID:162}` | Идентификатор узла для логов и `APP_CHANGER_IO_MSGS.NODE_ID` |
+| `app-changer.kafka.bootstrap-servers` | `${KAFKA_BROKER_PRIMARY:localhost:9092},...` | Адреса брокеров Kafka |
+| `app-changer.kafka.group-id` | `app-changer-group` | Группа консьюмера Kafka |
+| `app-changer.dispatcher.enabled` | `${DISPATCHER_ENABLED:true}` | Включение маршрутизации через `app-dispatcher` |
+| `app-changer.dispatcher.url` | `${DISPATCHER_URL:http://localhost:8085/get-datasoure-by-account}` | URL эндпоинта маршрутизации `app-dispatcher` |
+| `app-changer.dispatcher.username` | `${DISPATCHER_USERNAME:APP_CHANGER}` | Логин Basic Auth для `app-dispatcher` |
+| `app-changer.dispatcher.password` | `${DISPATCHER_PASSWORD:...}` | AES-зашифрованный пароль (Base64) для `app-dispatcher` |
+| `app-changer.crypto.key` | `${CRYPTO_KEY:...}` | Ключ AES в Base64 (альтернатива — `app-changer.crypto.key.path`) |
 
-1. **PostgreSQL Multi-Host Failover:**
-   Поддерживает указание Primary и Standby узлов PostgreSQL в строке подключения:
-   `jdbc:postgresql://${PG_HOST_PRIMARY}:${PG_PORT_PRIMARY},${PG_HOST_STANDBY}:${PG_PORT_STANDBY}/changer_db?targetServerType=primary`
-2. **Kafka Dual-Broker Failover:**
-   Клиент подключается к списку брокеров: `${KAFKA_BROKER_PRIMARY},${KAFKA_BROKER_STANDBY}`.
+Интеграция с `sys-config-server` реализована через `ConfigServerConfigSource` (`META-INF/services/org.eclipse.microprofile.config.spi.ConfigSource`, `ordinal = 260`: приоритет ниже переменных окружения `300`, но выше `application.yaml` `250`). По умолчанию отключена, активируется при `SYS_CONFIG_ENABLED=true` или заданном `SYS_CONFIG_SERVER_URL`:
 
----
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `SYS_CONFIG_ENABLED` | `false` | Включение/отключение загрузки из конфиг-сервера |
+| `SYS_CONFIG_SERVER_URL` | `http://sys-config-server:8080` | Базовый URL `sys-config-server` |
+| `SYS_CONFIG_PROFILE` | `docker` | Профиль конфигурации |
+| `SYS_CONFIG_APPLICATION` | `app-changer` | Имя приложения в конфиг-сервере |
+| `SYS_CONFIG_RETRIES` | `10` | Количество попыток запроса при старте |
+| `SYS_CONFIG_RETRY_DELAY_MS` | `3000` | Задержка между попытками (мс) |
+| `SYS_CONFIG_FAIL_FAST` | `true` | Прерывать запуск при недоступности конфиг-сервера |
 
-## Переменные окружения и конфигурация
+Логирование настроено через `quarkus.log.*` в `application.yaml`: вывод в консоль (`enabled: true`) и файл `./logs/node-${app-changer.node-id:162}/app.log` с ротацией `.yyyy-MM-dd.gz` (`max-file-size: 25M`, `max-backup-index: 3`, уровень `INFO`).
 
-Все ключевые параметры настраиваются через переменные окружения (в файле `.env` или через Docker Compose):
+## Локальный запуск
 
-| Переменная | Значение по умолчанию | Описание |
-| :--- | :--- | :--- |
-| `PG_HOST_PRIMARY` | `localhost` / `postgres_changer` | Основной хост БД PostgreSQL |
-| `PG_PORT_PRIMARY` | `5432` | Порт основного хоста PostgreSQL |
-| `PG_HOST_STANDBY` | `localhost` / `postgres_changer` | Резервный хост БД PostgreSQL |
-| `PG_PORT_STANDBY` | `5432` | Порт резервного хоста PostgreSQL |
-| `KAFKA_BROKER_PRIMARY` | `localhost:9092` / `test_kafka:29092` | Основной брокер Kafka |
-| `KAFKA_BROKER_STANDBY` | `localhost:9092` / `test_kafka:29092` | Резервный брокер Kafka |
-| `DISPATCHER_URL` | `http://localhost:8085/get-datasoure-by-account` | URL эндпоинта роутинга счетов |
-| `DISPATCHER_USERNAME`| `APP_CHANGER` | Имя пользователя для Basic Auth |
-| `DISPATCHER_PASSWORD`| `xP7Llfm/e2eItNeGlxNYnQ==` | Зашифрованный AES пароль для Basic Auth |
-| `CRYPTO_KEY` | `vtkFKhCzuberXpROnkV/2Q==` | Base64 AES-ключ шифрования |
-| `APP_NODE_ID` | `161` / `162` | Идентификатор узла кластера для логов и аудита |
+Требуется **JDK 25** (зафиксировано в `build.gradle` через toolchain; аргумент `--add-opens=java.base/java.lang=ALL-UNNAMED` добавляется в Gradle-задачи автоматически).
 
----
+1. Создайте внешнюю Docker-сеть (если ещё не создана) и поднимите локальные зависимости — PostgreSQL (`5432`) и Kafka (`9092`):
 
-## REST API сервиса
+   ```bash
+   docker network create food_bridge
+   docker compose up -d postgres-changer kafka
+   ```
 
-Базовый адрес: `http://localhost:8080` (экземпляр 1) или `http://localhost:8081` (экземпляр 2).
+   Для запуска полного локального `docker-compose.yml` вместе с двумя контейнерами сервиса (`app-changer-1` на `8080`, `app-changer-2` на `8081`):
 
-| Метод | Путь | Параметры | Описание |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/io-msgs/latest` | `dir=IN` или `dir=OUT` (по умолч. `OUT`) | Получить DTO последней зафиксированной в аудите записи из `APP_CHANGER_IO_MSGS` |
-| `GET` | `/api/io-msgs/by-request` | `requestId` (обязательный), `dir` | Найти запись аудита по конкретному идентификатору пакета `requestId` |
+   ```bash
+   cp .env.example .env
+   docker compose up -d --build
+   ```
 
-Пример ответа:
-```json
-{
-  "id": 282,
-  "transId": 141,
-  "requestId": "7916d03a-82aa-45bc-9975-5930ab533111",
-  "protocolType": "KAFKA",
-  "msgType": "GRU",
-  "dir": "OUT",
-  "nodeId": "162",
-  "insTs": "2026-11-19T08:13:01.155098Z"
-}
-```
+2. Запустите сервис локально в dev-режиме Quarkus (Linux/macOS):
 
----
+   ```bash
+   ./gradlew quarkusDev
+   ```
 
-## Пошаговая инструкция по сборке и запуску (Clone & Run Guide)
+   Windows (PowerShell):
 
-### Шаг 1. Клонирование репозитория
-```bash
-git clone https://github.com/illyagurenko/app-changer
-cd app-changer
-```
+   ```powershell
+   .\gradlew.bat quarkusDev
+   ```
 
-### Шаг 2. Настройка переменных окружения (`.env`)
-Создайте файл `.env` в корне проекта (или скопируйте из `.env.example`):
-```bash
-cp .env.example .env
-```
-Пример содержимого `.env`:
-```properties
-PG_HOST_PRIMARY=postgres_changer
-PG_PORT_PRIMARY=5432
-PG_HOST_STANDBY=postgres_changer
-PG_PORT_STANDBY=5432
+   При старте Liquibase автоматически создаст схему `"ACC_APP_CHANGER"`, таблицы и процедуру `changer_data_account`. Если `app-dispatcher` не запущен локально, можно отключить маршрутизацию переменной `DISPATCHER_ENABLED=false`.
 
-KAFKA_BROKER_PRIMARY=test_kafka:29092
-KAFKA_BROKER_STANDBY=test_kafka:29092
+3. Проверьте метрики и HTTP-эндпоинт:
 
-DISPATCHER_URL=http://app-dispatcher:8085/get-datasoure-by-account
-DISPATCHER_USERNAME=APP_CHANGER
-DISPATCHER_PASSWORD=xP7Llfm/e2eItNeGlxNYnQ==
-CRYPTO_KEY=vtkFKhCzuberXpROnkV/2Q==
-```
+   ```bash
+   curl http://localhost:8080/q/metrics
+   curl "http://localhost:8080/api/io-msgs/latest?dir=OUT"
+   ```
 
-### Шаг 3. Создание общей Docker-сети
-Все микросервисы (`publisher`, `adapter`, `dispatcher`, `changer`) взаимодействуют через общую Docker-сеть `food_bridge`. Создайте её:
-```bash
-docker network create food_bridge
-```
+## Тестирование
 
-### Шаг 4. Запуск инфраструктуры (PostgreSQL и Kafka)
-Перед сборкой нативного приложения или запуском тестов поднимите БД и Kafka:
-```bash
-docker compose up -d postgres-changer kafka
-```
-*Убедитесь, что контейнеры `postgres_changer` и `test_kafka` имеют статус Up (`docker compose ps`).*
+Требуется **JDK 25**. Testcontainers и Docker не требуются: модульные тесты и `@QuarkusTest` интеграционные тесты выполняются на in-memory H2 (`MODE=PostgreSQL`, `quarkus.devservices.enabled=false`). Тест `LiveDispatcherIntegrationTest` в `src/test` автоматически пропускается через `Assumptions`, если `app-dispatcher` не запущен на `localhost:8085`.
 
----
+- Модульные тесты (с генерацией отчёта JaCoCo):
 
-### Шаг 5. Сборка GraalVM Native Image (Mandrel 25)
-
-Сборка компилирует приложение в нативный машинный код Linux ELF внутри официального контейнера `ubi10-quarkus-mandrel-builder-image:jdk-25`. Локально установленный GraalVM **не требуется**.
-
-> **Требования к памяти:** Docker Desktop должен иметь выделено не менее **6–8 ГБ оперативной памяти**.
-
-Выполните команду сборки:
-
-* **Для Windows (PowerShell / CMD):**
-  ```powershell
-  .\gradlew.bat build "-Dquarkus.native.enabled=true" "-Dquarkus.package.jar.enabled=false" "-Dquarkus.native.container-build=true" "-Dquarkus.native.builder-image=quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25" -x test
-  ```
-
-* **Для Linux / macOS:**
   ```bash
-  ./gradlew build "-Dquarkus.native.enabled=true" "-Dquarkus.package.jar.enabled=false" "-Dquarkus.native.container-build=true" "-Dquarkus.native.builder-image=quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25" -x test
+  ./gradlew test
   ```
 
-По завершении сборки в каталоге `build/` появится бинарный исполняемый файл:
-`build/app-changer-1.0.0-runner` (~120–135 МБ).
+- Интеграционные тесты (`src/IntegrationTest`):
 
----
+  ```bash
+  ./gradlew integrationTest
+  ```
 
-### Шаг 6. Сборка Docker-образа и запуск инстансов
+- Полный прогон:
 
-1. **Сборка нативного Docker-образа на базе UBI Micro/Minimal:**
-   ```bash
-   docker build -f src/main/docker/Dockerfile.native -t app-changer:latest .
-   ```
-   *(Или `docker compose build app-changer-1 app-changer-2` при использовании соответствующего Dockerfile в compose).*
+  ```bash
+  ./gradlew test integrationTest
+  ```
 
-2. **Запуск сервисов:**
-   ```bash
-   docker compose up -d
-   ```
-
----
-
-### Шаг 7. Проверка работоспособности
-
-1. **Проверка состояния контейнеров:**
-   ```bash
-   docker compose ps
-   ```
-   Должны быть запущены: `app_changer_1`, `app_changer_2`, `postgres_changer`, `test_kafka`.
-
-2. **Проверка логов:**
-   ```bash
-   docker logs -f app_changer_1
-   ```
-   Ожидаемый вывод:
-   ```text
-   INFO [io.quarkus] (main) app-changer 1.0.0 native (powered by Quarkus 3.26.4) started in 0.045s. Listening on: http://0.0.0.0:8080
-   ```
-
-3. **Проверка REST API:**
-   ```bash
-   curl -i http://localhost:8080/api/io-msgs/latest
-   ```
-
----
-
-### Альтернатива: Локальный запуск в режиме разработки (Dev Mode)
-
-Для быстрой отладки в JVM с горячей перезагрузкой (Hot-Reload):
-```bash
-./gradlew quarkusDev
-```
-Миграции Liquibase накатятся автоматически при старте.
+На Windows используйте `.\gradlew.bat` вместо `./gradlew`.
