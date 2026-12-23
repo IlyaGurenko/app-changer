@@ -9,7 +9,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
 import java.util.List;
 
 /**
- * элемент списка источников данных с привязанными счетами
+ * Описание источника данных и привязанного к нему списка счетов в ответе app-dispatcher.
  */
 @RegisterForReflection
 @JsonIgnoreProperties(ignoreUnknown = true)

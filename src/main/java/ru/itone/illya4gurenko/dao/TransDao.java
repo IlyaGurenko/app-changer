@@ -8,13 +8,13 @@ import java.time.ZonedDateTime;
 import java.util.List;
 
 /**
- * работа с транзакционной таблицей в базе данных
+ * Слой доступа к данным главной транзакционной таблицы приложения.
  */
 @ApplicationScoped
 public class TransDao {
 
     /**
-     * сохранение входящей транзакции в статусе received
+     * Создает и сохраняет новую транзакцию в начальном статусе RECEIVED.
      */
     @Transactional
     public AppChangerTrans insertReceived(String protocolType, String systemId, String requestId, String eventType, String reqData) {
@@ -33,7 +33,7 @@ public class TransDao {
     }
 
     /**
-     * атомарный захват одной записи для обработки со сменой статуса на in_process
+     * Атомарно захватывает следующую ожидающую транзакцию для обработки и переводит ее в статус IN_PROCESS.
      */
     @Transactional
     public AppChangerTrans acquireNextForProcessing() {
@@ -63,7 +63,7 @@ public class TransDao {
     }
 
     /**
-     * атомарный захват одной записи для отправки со сменой статуса на sending
+     * Атомарно захватывает следующую готовую транзакцию для отправки и переводит ее в статус SENDING.
      */
     @Transactional
     public AppChangerTrans acquireNextForSending() {
@@ -93,7 +93,7 @@ public class TransDao {
     }
 
     /**
-     * поиск транзакции по идентификатору
+     * Находит транзакцию по ее идентификатору.
      */
     @Transactional
     public AppChangerTrans findById(Long id) {

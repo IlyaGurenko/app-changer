@@ -15,15 +15,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Источник конфигурации из sys-config-server.
- *
- * Приоритет (ordinal = 260):
- *   env (300) > system properties (400)
- *   env (300) > sys-config-server (260) > локальный application.properties (250) > defaults (100)
- *
- * Активация: SYS_CONFIG_ENABLED=true или задан SYS_CONFIG_SERVER_URL.
- * Если ничего не задано (например, при native-сборке внутри Docker), источник полностью пассивен
- * и сетевых вызовов не делает.
+ * Источник внешней конфигурации, загружающий параметры из сервиса sys-config-server с приоритетом выше локальных файлов.
+ * Если переменные активации не заданы, источник остается пассивным и не выполняет сетевых запросов.
  */
 public class ConfigServerConfigSource implements ConfigSource {
 
@@ -33,30 +26,48 @@ public class ConfigServerConfigSource implements ConfigSource {
 
     private final Map<String, String> properties;
 
+    /**
+     * Инициализирует источник и загружает свойства конфигурации при его активации.
+     */
     public ConfigServerConfigSource() {
         this.properties = loadProperties();
     }
 
+    /**
+     * Возвращает имя источника конфигурации.
+     */
     @Override
     public String getName() {
         return NAME;
     }
 
+    /**
+     * Возвращает приоритет источника конфигурации.
+     */
     @Override
     public int getOrdinal() {
         return ORDINAL;
     }
 
+    /**
+     * Возвращает неизменяемое множество имен загруженных свойств.
+     */
     @Override
     public Set<String> getPropertyNames() {
         return Collections.unmodifiableSet(properties.keySet());
     }
 
+    /**
+     * Возвращает значение свойства по его имени.
+     */
     @Override
     public String getValue(String propertyName) {
         return properties.get(propertyName);
     }
 
+    /**
+     * Определяет параметры подключения и загружает свойства конфигурации с сервера.
+     */
     private Map<String, String> loadProperties() {
         String explicitUrl = setting("SYS_CONFIG_SERVER_URL");
         boolean enabledByFlag = Boolean.parseBoolean(settingOrDefault("SYS_CONFIG_ENABLED", "false"));
@@ -81,12 +92,16 @@ public class ConfigServerConfigSource implements ConfigSource {
             if (failFast) {
                 throw new IllegalStateException("Failed to load configuration from " + url, e);
             }
-            System.err.println("sys-config-server: failed to load configuration from " + url
-                    + ", continuing with local configuration: " + e);
+            // SLF4J/JBoss LogManager еще не сконфигурированы на этапе ранней инициализации SmallRye Config
+            System.err.println("Config server: failed to load configuration from url=" + url
+                    + ", continuing with local configuration: " + e.getMessage());
             return Map.of();
         }
     }
 
+    /**
+     * Выполняет загрузку конфигурации с заданным числом повторных попыток и задержкой.
+     */
     private Map<String, String> fetch(String url, int retries, long delayMs) throws Exception {
         Exception last = null;
         for (int attempt = 1; attempt <= retries; attempt++) {
@@ -94,8 +109,9 @@ public class ConfigServerConfigSource implements ConfigSource {
                 return fetchOnce(url);
             } catch (Exception e) {
                 last = e;
-                System.err.println("sys-config-server: attempt " + attempt + "/" + retries
-                        + " to load " + url + " failed: " + e);
+                // SLF4J/JBoss LogManager еще не сконфигурированы на этапе ранней инициализации SmallRye Config
+                System.err.println("Config server: fetch attempt failed, attempt=" + attempt + "/" + retries
+                        + ", url=" + url + ", error=" + e.getMessage());
                 if (attempt < retries && delayMs > 0) {
                     Thread.sleep(delayMs);
                 }
@@ -104,6 +120,9 @@ public class ConfigServerConfigSource implements ConfigSource {
         throw last != null ? last : new IllegalStateException("Failed to fetch config: " + url);
     }
 
+    /**
+     * Выполняет одиночный HTTP-запрос к серверу конфигурации и разбирает JSON-ответ в карту свойств.
+     */
     private Map<String, String> fetchOnce(String url) throws Exception {
         // Клиент создаётся в рантайме: статический HttpClient попадает в image heap
         // и ломает native-image (initialize-at-run-time для jdk.internal.net.http.*).
@@ -133,6 +152,9 @@ public class ConfigServerConfigSource implements ConfigSource {
         return result;
     }
 
+    /**
+     * Читает параметр из переменных окружения или системных свойств JVM.
+     */
     private static String setting(String name) {
         String value = System.getenv(name);
         if (value == null || value.isBlank()) {
@@ -141,11 +163,17 @@ public class ConfigServerConfigSource implements ConfigSource {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
+    /**
+     * Читает строковый параметр с возвратом значения по умолчанию при его отсутствии.
+     */
     private static String settingOrDefault(String name, String defaultValue) {
         String value = setting(name);
         return value == null ? defaultValue : value;
     }
 
+    /**
+     * Читает целочисленный параметр с возвратом значения по умолчанию при отсутствии или ошибке формата.
+     */
     private static int intSetting(String name, int defaultValue) {
         String value = setting(name);
         try {
@@ -155,6 +183,9 @@ public class ConfigServerConfigSource implements ConfigSource {
         }
     }
 
+    /**
+     * Читает параметр типа long с возвратом значения по умолчанию при отсутствии или ошибке формата.
+     */
     private static long longSetting(String name, long defaultValue) {
         String value = setting(name);
         try {
@@ -164,6 +195,9 @@ public class ConfigServerConfigSource implements ConfigSource {
         }
     }
 
+    /**
+     * Удаляет завершающий символ слеша из URL при его наличии.
+     */
     private static String stripTrailingSlash(String value) {
         return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
     }

@@ -10,7 +10,7 @@ import ru.itone.illya4gurenko.config.AppConfig;
 import java.util.Properties;
 
 /**
- * фабрика создания kafka продюсеров
+ * Фабрика создания настроенных экземпляров KafkaProducer.
  */
 @ApplicationScoped
 public class KafkaProducerFactory {
@@ -19,7 +19,7 @@ public class KafkaProducerFactory {
     AppConfig appConfig;
 
     /**
-     * создание надежного продюсера с гарантией доставки
+     * Создает строковый KafkaProducer с идемпотентностью и подтверждением доставки от всех реплик.
      */
     public KafkaProducer<String, String> createProducer() {
         Properties props = new Properties();
@@ -33,4 +33,3 @@ public class KafkaProducerFactory {
         return new KafkaProducer<>(props);
     }
 }
-

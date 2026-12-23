@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 /**
- * элемент массива events для ответа
+ * Результат обработки отдельного события в исходящем ответе Kafka.
  */
 @RegisterForReflection
 @JsonInclude(JsonInclude.Include.NON_NULL)

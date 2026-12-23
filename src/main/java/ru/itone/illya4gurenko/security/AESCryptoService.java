@@ -23,7 +23,7 @@ import java.util.Base64;
 import java.util.Optional;
 
 /**
- * сервис симметричного шифрования и дешифрования данных по алгоритму aes
+ * Сервис симметричного шифрования и дешифрования строковых данных по алгоритму AES.
  */
 @ApplicationScoped
 public class AESCryptoService {
@@ -38,18 +38,21 @@ public class AESCryptoService {
     private boolean isDisableCrypto = false;
 
     /**
-     * получение синглтон-экземпляра сервиса
+     * Возвращает общий экземпляр сервиса шифрования.
      */
     public static AESCryptoService getInstance() {
         return INSTANCE;
     }
 
+    /**
+     * Создает экземпляр сервиса и инициализирует секретный ключ AES из доступного источника конфигурации.
+     */
     public AESCryptoService() {
         this.secretKey = initSecretKey();
     }
 
     /**
-     * инициализация секретного ключа aes из файла, свойства или дефолтного значения
+     * Загружает секретный ключ AES из файла, свойства конфигурации или значения по умолчанию.
      */
     private SecretKey initSecretKey() {
         try {
@@ -61,33 +64,33 @@ public class AESCryptoService {
                 if (Files.exists(keyFilePath)) {
                     String base64Key = Files.readString(keyFilePath, StandardCharsets.UTF_8).trim();
                     byte[] decodedKey = Base64.getDecoder().decode(base64Key);
-                    log.info("AES Crypto Service initialized from file: {}", keyFilePath);
+                    log.info("AES crypto service initialized from file: path={}", keyFilePath);
                     return new SecretKeySpec(decodedKey, ALGORITHM);
                 } else {
-                    log.warn("Crypto key file not found at: {}. Trying fallback options.", keyPathOpt.get());
+                    log.warn("AES crypto key file not found, trying fallback: path={}", keyPathOpt.get());
                 }
             }
 
             Optional<String> directKeyOpt = config.getOptionalValue("app-changer.crypto.key", String.class);
             if (directKeyOpt.isPresent() && !directKeyOpt.get().isBlank()) {
                 byte[] keyBytes = decodeOrDeriveKey(directKeyOpt.get().trim());
-                log.info("AES Crypto Service initialized from 'app-changer.crypto.key' property.");
+                log.info("AES crypto service initialized from configuration property: key=app-changer.crypto.key");
                 return new SecretKeySpec(keyBytes, ALGORITHM);
             }
 
-            log.info("AES Crypto Service initialized with default key.");
+            log.info("AES crypto service initialized with default key");
             byte[] defaultKeyBytes = Base64.getDecoder().decode(DEFAULT_BASE64_KEY);
             return new SecretKeySpec(defaultKeyBytes, ALGORITHM);
 
         } catch (Exception e) {
-            log.error("Failed to initialize AES encryption key. Encryption disabled.", e);
+            log.error("Failed to initialize AES encryption key; encryption disabled", e);
             this.isDisableCrypto = true;
             return null;
         }
     }
 
     /**
-     * деривация ключа из строки или декодирование base64
+     * Декодирует ключ из Base64 или формирует 16-байтный ключ через хэш SHA-256.
      */
     private byte[] decodeOrDeriveKey(String rawKey) {
         try {
@@ -96,7 +99,7 @@ public class AESCryptoService {
                 return decoded;
             }
         } catch (IllegalArgumentException ignored) {
-            // не Base64
+            // Не Base64
         }
         try {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
@@ -110,7 +113,7 @@ public class AESCryptoService {
     }
 
     /**
-     * расшифрование base64 строки алгоритмом aes
+     * Расшифровывает строку в формате Base64 с использованием алгоритма AES.
      */
     public String decrypt(String encryptedText) {
         if (isDisableCrypto || secretKey == null || encryptedText == null || encryptedText.isBlank()) {
@@ -122,13 +125,13 @@ public class AESCryptoService {
             byte[] decryptedBytes = decryptBytes(decoded, secretKey);
             return new String(decryptedBytes, StandardCharsets.UTF_8);
         } catch (Exception e) {
-            log.error("Error during AES decryption: {}", e.getMessage());
+            log.error("AES decryption failed", e);
             throw new RuntimeException("Error during AES decryption", e);
         }
     }
 
     /**
-     * зашифрование строки алгоритмом aes в base64
+     * Шифрует исходную строку алгоритмом AES и кодирует результат в Base64.
      */
     public String encrypt(String decryptedText) {
         if (isDisableCrypto || secretKey == null || decryptedText == null) {
@@ -139,13 +142,13 @@ public class AESCryptoService {
             byte[] encryptedBytes = encryptBytes(decryptedText.getBytes(StandardCharsets.UTF_8), secretKey);
             return Base64.getEncoder().encodeToString(encryptedBytes);
         } catch (Exception e) {
-            log.error("Error during AES encryption: {}", e.getMessage());
+            log.error("AES encryption failed", e);
             throw new RuntimeException("Error during AES encryption", e);
         }
     }
 
     /**
-     * формирование заголовка basic auth: Authorization: Basic {base64(login:password)}
+     * Формирует заголовок HTTP Basic-аутентификации на основе логина и зашифрованного пароля.
      */
     public String buildBasicAuthHeader(String username, String encryptedPassword) {
         String plainPassword = decrypt(encryptedPassword);
@@ -153,6 +156,9 @@ public class AESCryptoService {
         return "Basic " + Base64.getEncoder().encodeToString(token.getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Выполняет расшифрование массива байтов заданным секретным ключом AES.
+     */
     private byte[] decryptBytes(byte[] encryptedBytes, SecretKey key)
             throws InvalidKeyException, IllegalBlockSizeException, BadPaddingException,
             NoSuchPaddingException, NoSuchAlgorithmException {
@@ -161,6 +167,9 @@ public class AESCryptoService {
         return cipher.doFinal(encryptedBytes);
     }
 
+    /**
+     * Выполняет шифрование массива байтов заданным секретным ключом AES.
+     */
     private byte[] encryptBytes(byte[] decryptedBytes, SecretKey key)
             throws InvalidKeyException, IllegalBlockSizeException, BadPaddingException,
             NoSuchPaddingException, NoSuchAlgorithmException {
@@ -170,7 +179,7 @@ public class AESCryptoService {
     }
 
     /**
-     * проверка активности модуля шифрования
+     * Проверяет, активирован ли модуль шифрования и инициализирован ли секретный ключ.
      */
     public boolean isCryptoEnabled() {
         return !isDisableCrypto && secretKey != null;

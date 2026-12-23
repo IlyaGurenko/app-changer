@@ -15,7 +15,7 @@ import ru.itone.illya4gurenko.entity.AppChangerTrans;
 import java.time.ZonedDateTime;
 
 /**
- * сервис отправки готовых ответов в кафку
+ * Сервис отправки сформированных ответов из базы данных в выходной топик Kafka.
  */
 @ApplicationScoped
 public class ProduceService {
@@ -31,7 +31,7 @@ public class ProduceService {
     String nodeId;
 
     /**
-     * захват и отправка одного сообщения в рамках единой транзакции базы данных
+     * Захватывает следующую готовую транзакцию и отправляет ответ в выходной топик Kafka.
      */
     @Transactional
     public boolean dispatchNext(KafkaProducer<String, String> producer, String topicOut) {
@@ -45,7 +45,7 @@ public class ProduceService {
     }
 
     /**
-     * отправка конкретной транзакции
+     * Отправляет ответ по переданной транзакции в Kafka и финализирует ее статус.
      */
     @Transactional
     public void dispatchTransaction(AppChangerTrans trans, KafkaProducer<String, String> producer, String topicOut) {
@@ -55,14 +55,17 @@ public class ProduceService {
         sendAndFinalize(trans, producer, topicOut);
     }
 
+    /**
+     * Публикует ответное сообщение в Kafka, сохраняет запись аудита и переводит транзакцию в статус COMPLETED.
+     */
     private void sendAndFinalize(AppChangerTrans trans, KafkaProducer<String, String> producer, String topicOut) {
-        log.debug("dispatching response: id={}, reqid={}, topic={}", trans.id, trans.requestId, topicOut);
+        log.debug("Dispatching response to Kafka: transId={}, requestId={}, topic={}", trans.id, trans.requestId, topicOut);
 
         try {
             ProducerRecord<String, String> kafkaRecord = new ProducerRecord<>(topicOut, trans.requestId, trans.respData);
             producer.send(kafkaRecord, (metadata, exception) -> {
                 if (exception != null) {
-                    log.error("failed to deliver message to kafka: id={}", trans.id, exception);
+                    log.error("Failed to deliver message to Kafka: transId={}", trans.id, exception);
                 }
             });
 
@@ -71,9 +74,9 @@ public class ProduceService {
             trans.status = "COMPLETED";
             trans.updTs = ZonedDateTime.now();
 
-            log.debug("transaction id={} finalized with status=completed", trans.id);
+            log.debug("Transaction finalized: transId={}, status=COMPLETED", trans.id);
         } catch (Exception e) {
-            log.error("failed to send response to kafka for reqid={}", trans.requestId, e);
+            log.error("Failed to dispatch response to Kafka: requestId={}", trans.requestId, e);
         }
     }
 }

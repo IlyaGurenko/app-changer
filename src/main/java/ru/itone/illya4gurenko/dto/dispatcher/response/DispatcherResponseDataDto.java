@@ -7,7 +7,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
 import java.util.List;
 
 /**
- * тело данных ответа от app-dispatcher со списком источников
+ * Блок данных ответа сервиса app-dispatcher со списком источников данных.
  */
 @RegisterForReflection
 @JsonIgnoreProperties(ignoreUnknown = true)

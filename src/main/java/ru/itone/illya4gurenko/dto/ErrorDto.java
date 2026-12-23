@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 /**
- * блок с описанием ошибки
+ * Структура с кодом и текстовым описанием ошибки обработки.
  */
 @RegisterForReflection
 @JsonInclude(JsonInclude.Include.NON_NULL)

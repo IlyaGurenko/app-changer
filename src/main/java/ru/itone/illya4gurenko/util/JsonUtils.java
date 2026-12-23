@@ -5,24 +5,27 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 /**
- * утилиты для сериализации и десериализации json
+ * Утилитный класс для сериализации объектов в JSON и десериализации JSON-строк.
  */
 public final class JsonUtils {
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .registerModule(new JavaTimeModule())
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
+    /**
+     * Закрытый конструктор для запрета создания экземпляров утилитного класса.
+     */
     private JsonUtils() {}
 
     /**
-     * получение настроенного mapper
+     * Возвращает предварительно настроенный экземпляр ObjectMapper.
      */
     public static ObjectMapper getMapper() {
         return MAPPER;
     }
 
     /**
-     * чтение json строки в объект
+     * Десериализует JSON-строку в объект указанного класса.
      */
     public static <T> T fromJson(String json, Class<T> clazz) {
         try {
@@ -34,7 +37,7 @@ public final class JsonUtils {
     }
 
     /**
-     * запись объекта в json строку
+     * Сериализует переданный объект в JSON-строку.
      */
     public static String toJson(Object obj) {
         try {

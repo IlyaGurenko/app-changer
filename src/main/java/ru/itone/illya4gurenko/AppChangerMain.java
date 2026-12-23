@@ -17,7 +17,7 @@ import ru.itone.illya4gurenko.worker.ProcessingWorker;
 import ru.itone.illya4gurenko.worker.ProduceWorker;
 
 /**
- * главная точка входа приложения и управление жизненным циклом потоков
+ * Главная точка входа приложения и управление жизненным циклом фоновых воркеров.
  */
 @QuarkusMain
 @ApplicationScoped
@@ -39,26 +39,29 @@ public class AppChangerMain {
     @Inject
     KafkaTopicManager kafkaTopicManager;
 
+    /**
+     * Запускает приложение на платформе Quarkus.
+     */
     public static void main(String[] args) {
         Quarkus.run(args);
     }
 
     /**
-     * запуск воркеров при старте приложения
+     * Загружает конфигурацию из базы данных, проверяет топики Kafka и запускает фоновые воркеры при старте приложения.
      */
     void onStart(@Observes StartupEvent ev) {
-        log.info("starting app-changer on quarkus");
+        log.info("Starting app-changer on Quarkus");
 
         AppChangerConfig config = configDao.findBySystemId("GRU");
         if (config == null) {
-            log.error("config for systemid='GRU' not found in database");
+            log.error("Config not found in database: systemId=GRU");
             return;
         }
 
         kafkaTopicManager.ensureTopicPartitions(config.protocolIn, 4);
         kafkaTopicManager.ensureTopicPartitions(config.protocolOut, 4);
 
-        log.info("loaded config: in={}, out={}, status_in={}, status_out={}",
+        log.info("Loaded config: protocolIn={}, protocolOut={}, statusIn={}, statusOut={}",
                 config.protocolIn, config.protocolOut, config.statusIn, config.statusOut);
 
         if (config.statusIn != null && config.statusIn == 1) {
@@ -66,11 +69,10 @@ public class AppChangerMain {
             new Thread(consumeWorker, "consume-worker-thread").start();
         }
 
-
         for (int i = 0; i < 1; i++) {
             new Thread(processingWorker, "processing-worker-" + i).start();
         }
-        
+
         if (config.statusOut != null && config.statusOut == 1) {
             produceWorker.init(config);
             for (int i = 0; i < 1; i++) {
@@ -80,13 +82,13 @@ public class AppChangerMain {
     }
 
     /**
-     * корректная остановка воркеров при завершении работы приложения
+     * Корректно останавливает все фоновые воркеры при завершении работы приложения.
      */
     void onStop(@Observes ShutdownEvent ev) {
-        log.info("stopping app-changer workers");
+        log.info("Stopping app-changer workers");
         consumeWorker.stop();
         processingWorker.stop();
         produceWorker.stop();
-        log.info("shutdown complete");
+        log.info("App-changer shutdown complete");
     }
 }

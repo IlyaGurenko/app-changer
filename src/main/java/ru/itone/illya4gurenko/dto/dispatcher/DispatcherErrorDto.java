@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 /**
- * блок с описанием ошибки от сервиса app-dispatcher
+ * Описание ошибки в протоколе обмена с сервисом app-dispatcher.
  */
 @RegisterForReflection
 @JsonIgnoreProperties(ignoreUnknown = true)

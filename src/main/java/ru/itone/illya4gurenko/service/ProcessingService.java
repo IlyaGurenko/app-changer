@@ -1,9 +1,9 @@
 package ru.itone.illya4gurenko.service;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.itone.illya4gurenko.client.AppControllerClient;
@@ -27,14 +27,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * сервис бизнес-логики обработки транзакций
+ * Сервис бизнес-логики обработки входящих транзакций, маршрутизации счетов и расчета балансов.
  */
 @ApplicationScoped
 public class ProcessingService {
     private static final Logger log = LoggerFactory.getLogger(ProcessingService.class);
 
     private static final String REQUESTS_METRIC = "itone_changer_requests_total";
-
     private static final String OUTCOMES_METRIC = "itone_changer_outcomes_total";
 
     @Inject
@@ -59,7 +58,7 @@ public class ProcessingService {
     MeterRegistry meterRegistry;
 
     /**
-     * захват и обработка одной записи в рамках единой транзакции базы данных
+     * Захватывает следующую ожидающую транзакцию из базы данных и запускает ее обработку.
      */
     @Transactional
     public boolean processNext() {
@@ -73,10 +72,10 @@ public class ProcessingService {
     }
 
     /**
-     * выполнение бизнес-логики: опрос диспетчера, роутинг по базам, запуск процедуры и расчет балансов
+     * Выполняет полный цикл обработки транзакции: валидацию счетов, запрос маршрутизации, вызов процедуры и сохранение ответа.
      */
     private void executeBusinessLogic(AppChangerTrans trans) {
-        log.debug("processing transaction: id={}, reqid={}", trans.id, trans.requestId);
+        log.debug("Processing transaction: transId={}, requestId={}", trans.id, trans.requestId);
 
         try {
             if (trans.reqData == null || trans.reqData.isBlank()) {
@@ -86,42 +85,42 @@ public class ProcessingService {
 
             RequestKafkaDto requestDto = JsonUtils.fromJson(trans.reqData, RequestKafkaDto.class);
 
-            // первичная валидация корректности счетов контроллером
+            // Первичная валидация корректности счетов контроллером
             if (!appControllerClient.checkAndRouteAccounts(requestDto.events())) {
                 failTransaction(trans, requestDto, "app_controller routing rejected accounts");
                 return;
             }
 
-            // получение маппинга счет -> jdbc_url от app-dispatcher или через локальный fallback
+            // Получение маппинга счет -> jdbc_url от app-dispatcher или через локальный fallback
             boolean dispatcherEnabled = appConfig == null || appConfig.isDispatcherEnabled();
             Map<String, String> routing;
             if (dispatcherEnabled) {
                 try {
                     routing = resolveAccountRouting(trans.requestId, requestDto.events());
                 } catch (Exception e) {
-                    log.error("failed to query app-dispatcher for requestId={}", trans.requestId, e);
+                    log.error("Failed to query app-dispatcher: requestId={}", trans.requestId, e);
                     failTransaction(trans, requestDto, "app_dispatcher call failed: " + e.getMessage());
                     return;
                 }
             } else {
-                log.debug("app-dispatcher is disabled, routing accounts directly to default datasource");
+                log.debug("App-dispatcher is disabled, routing accounts directly to default datasource");
                 routing = resolveDefaultRouting(requestDto.events());
             }
 
-            // обработка событий: проверка пустых url, доступности бд и вызов процедуры
+            // Обработка событий: проверка пустых URL, доступности БД и вызов процедуры
             List<ResponseEventDto> responseEvents = processAllEvents(requestDto.events(), routing);
 
-            // формирование и сохранение ответа для отправки в кафку
+            // Формирование и сохранение ответа для отправки в Kafka
             saveReadyResponse(trans, requestDto, responseEvents);
 
         } catch (Exception e) {
-            log.error("error during business processing of id={}", trans.id, e);
+            log.error("Error during business processing: transId={}", trans.id, e);
             markFailed(trans, e.getMessage());
         }
     }
 
     /**
-     * запрос источников данных в app-dispatcher и построение карты счет -> jdbc_url
+     * Запрашивает источники данных у сервиса app-dispatcher и строит карту соответствия счетов их JDBC URL.
      */
     private Map<String, String> resolveAccountRouting(String requestId, List<RequestEventDto> events) throws Exception {
         List<String> distinctAccounts = events.stream()
@@ -155,7 +154,7 @@ public class ProcessingService {
     }
 
     /**
-     * построение карты маршрутизации счетов напрямую в основную бд при отключенном app-dispatcher
+     * Строит карту маршрутизации всех счетов на основную базу данных при отключенном сервисе app-dispatcher.
      */
     private Map<String, String> resolveDefaultRouting(List<RequestEventDto> events) {
         String defaultUrl = appConfig != null ? appConfig.getDefaultJdbcUrl() : null;
@@ -171,19 +170,19 @@ public class ProcessingService {
     }
 
     /**
-     * обработка всех событий пачки с группировкой по базам и сохранением исходного порядка
+     * Группирует события по целевым базам данных, обрабатывает каждую группу и возвращает результаты в исходном порядке.
      */
     private List<ResponseEventDto> processAllEvents(List<RequestEventDto> events, Map<String, String> routing) {
         Map<String, ResponseEventDto> eventResultsById = new HashMap<>();
         Map<String, List<RequestEventDto>> eventsByValidUrl = new HashMap<>();
 
-        // разделение событий: пустые url бракуем сразу, валидные группируем по бд
+        // Разделение событий: пустые URL бракуем сразу, валидные группируем по БД
         for (RequestEventDto event : events) {
             String account = event.systemAccount() != null ? event.systemAccount().trim() : null;
             String jdbcUrl = account != null ? routing.get(account) : null;
 
             if (jdbcUrl == null || jdbcUrl.isBlank() || "null".equalsIgnoreCase(jdbcUrl)) {
-                log.warn("Account {} has empty or null jdbc_url", account);
+                log.warn("Empty or null JDBC URL for account: account={}", account);
                 eventResultsById.put(event.id(), new ResponseEventDto(
                         event.systemAccount(),
                         event.id(),
@@ -196,12 +195,12 @@ public class ProcessingService {
             }
         }
 
-        // выполнение процедуры для каждой группы баз данных
+        // Выполнение процедуры для каждой группы баз данных
         for (Map.Entry<String, List<RequestEventDto>> entry : eventsByValidUrl.entrySet()) {
             executeOnDb(entry.getKey(), entry.getValue(), eventResultsById);
         }
 
-        // сборка итогового списка с сохранением исходного порядка
+        // Сборка итогового списка с сохранением исходного порядка
         List<ResponseEventDto> orderedResults = new ArrayList<>(events.size());
         for (RequestEventDto orig : events) {
             ResponseEventDto res = eventResultsById.get(orig.id());
@@ -213,7 +212,7 @@ public class ProcessingService {
     }
 
     /**
-     * подключение к бд и вызов хранимой процедуры для группы счетов
+     * Подключается к указанной базе данных, вызывает хранимую процедуру для группы событий и сохраняет результаты.
      */
     private void executeOnDb(String jdbcUrl, List<RequestEventDto> eventsForDb, Map<String, ResponseEventDto> results) {
         try (Connection conn = dynamicDataSourceService.getConnection(jdbcUrl)) {
@@ -234,7 +233,8 @@ public class ProcessingService {
                     ));
                 }
             } else {
-                log.error("procedure failed on db {}: code={}, msg={}", jdbcUrl, procResult.code(), procResult.message());
+                log.error("Stored procedure failed on datasource: jdbcUrl={}, code={}, message={}",
+                        jdbcUrl, procResult.code(), procResult.message());
                 for (RequestEventDto ev : eventsForDb) {
                     results.put(ev.id(), new ResponseEventDto(
                             ev.systemAccount(),
@@ -246,8 +246,8 @@ public class ProcessingService {
                 }
             }
         } catch (Exception e) {
-            // ошибка подключения или несуществующая база данных по ТЗ
-            log.error("failed to connect or execute on db {}: {}", jdbcUrl, e.getMessage());
+            // Ошибка подключения или несуществующая база данных по ТЗ
+            log.error("Failed to connect or execute procedure on datasource: jdbcUrl={}", jdbcUrl, e);
             for (RequestEventDto ev : eventsForDb) {
                 results.put(ev.id(), new ResponseEventDto(
                         ev.systemAccount(),
@@ -261,7 +261,7 @@ public class ProcessingService {
     }
 
     /**
-     * сохранение готового ответа в транзакционную таблицу и перевод в статус ready_to_send
+     * Формирует итоговый JSON-ответ, сохраняет его в транзакцию и переводит запись в статус READY_TO_SEND.
      */
     private void saveReadyResponse(AppChangerTrans trans, RequestKafkaDto requestDto, List<ResponseEventDto> responseEvents) {
         boolean anySuccess = responseEvents.stream().anyMatch(e -> "SUCCESS".equalsIgnoreCase(e.status()));
@@ -284,13 +284,13 @@ public class ProcessingService {
         trans.respDesc = allSuccess ? "SUCCESS" : (anySuccess ? "PARTIAL_SUCCESS" : "ALL_EVENTS_ERROR");
         trans.updTs = ZonedDateTime.now();
 
-        log.debug("transaction id={} successfully processed -> ready_to_send (desc={})", trans.id, trans.respDesc);
+        log.debug("Transaction processed: transId={}, status=READY_TO_SEND, desc={}", trans.id, trans.respDesc);
         countRequest("success");
         countOutcome(allSuccess ? "success" : "error");
     }
 
     /**
-     * формирование ответа с ошибкой маршрутизации и перевод в статус ready_to_send
+     * Формирует ответ с ошибкой маршрутизации и переводит транзакцию в статус READY_TO_SEND.
      */
     private void failTransaction(AppChangerTrans trans, RequestKafkaDto requestDto, String errorMsg) {
         String safeErrorMsg = truncate(errorMsg, 255);
@@ -314,7 +314,7 @@ public class ProcessingService {
     }
 
     /**
-     * перевод транзакции в статус ошибки обработки processing_error
+     * Переводит транзакцию в статус ошибки обработки PROCESSING_ERROR и обновляет метрики.
      */
     private void markFailed(AppChangerTrans trans, String errorMsg) {
         trans.status = "PROCESSING_ERROR";
@@ -325,22 +325,21 @@ public class ProcessingService {
     }
 
     /**
-     * учитывает результат обработки Kafka-запроса ({@code success}, {@code routing_error},
-     * {@code processing_error}).
+     * Увеличивает счетчик обработанных Kafka-запросов по категории результата.
      */
     private void countRequest(String result) {
         meterRegistry.counter(REQUESTS_METRIC, "result", result).increment();
     }
 
     /**
-     * в отличии от countRequest учитывает ошибку, если все события прошли
+     * Увеличивает счетчик итоговых исходов обработки с учетом ошибок отдельных событий.
      */
     private void countOutcome(String status) {
         meterRegistry.counter(OUTCOMES_METRIC, "status", status).increment();
     }
 
     /**
-     * обрезка строки по максимальной длине
+     * Обрезает строку до заданной максимальной длины.
      */
     private static String truncate(String str, int maxLen) {
         if (str == null) return null;
@@ -348,7 +347,7 @@ public class ProcessingService {
     }
 
     /**
-     * обработка конкретной транзакции по сущности
+     * Запускает обработку переданной сущности транзакции в рамках транзакции базы данных.
      */
     @Transactional
     public void processTransaction(AppChangerTrans trans) {
@@ -359,7 +358,7 @@ public class ProcessingService {
     }
 
     /**
-     * обработка транзакции по идентификатору для тестов
+     * Находит транзакцию по идентификатору и запускает ее обработку.
      */
     @Transactional
     public void processTransaction(Long transId) {

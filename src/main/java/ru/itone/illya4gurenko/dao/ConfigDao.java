@@ -5,13 +5,13 @@ import jakarta.transaction.Transactional;
 import ru.itone.illya4gurenko.entity.AppChangerConfig;
 
 /**
- * работа с конфигурацией систем в базе данных
+ * Слой доступа к данным конфигурации систем в базе данных.
  */
 @ApplicationScoped
 public class ConfigDao {
 
     /**
-     * поиск конфигурации по коду системы
+     * Выполняет поиск записи конфигурации по идентификатору системы.
      */
     @Transactional
     public AppChangerConfig findBySystemId(String systemId) {

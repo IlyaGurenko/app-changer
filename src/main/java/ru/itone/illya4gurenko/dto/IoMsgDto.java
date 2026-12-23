@@ -1,10 +1,11 @@
 package ru.itone.illya4gurenko.dto;
 
 import io.quarkus.runtime.annotations.RegisterForReflection;
+
 import java.time.ZonedDateTime;
 
 /**
- * dto записи аудита из таблицы APP_CHANGER_IO_MSGS с привязкой к requestId
+ * Объект передачи данных для записи аудита сообщений из таблицы APP_CHANGER_IO_MSGS.
  */
 @RegisterForReflection
 public record IoMsgDto(

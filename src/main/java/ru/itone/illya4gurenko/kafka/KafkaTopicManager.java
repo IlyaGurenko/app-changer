@@ -17,7 +17,7 @@ import java.util.Properties;
 import java.util.Set;
 
 /**
- * автоматическое управление партициями топиков кафки
+ * Менеджер автоматического создания топиков Kafka и проверки числа их партиций.
  */
 @ApplicationScoped
 public class KafkaTopicManager {
@@ -27,7 +27,7 @@ public class KafkaTopicManager {
     AppConfig appConfig;
 
     /**
-     * проверяет и при необходимости увеличивает количество партиций топика
+     * Проверяет существование топика Kafka и при необходимости создает его или увеличивает число партиций.
      */
     public void ensureTopicPartitions(String topicName, int targetPartitions) {
         Properties props = new Properties();
@@ -37,27 +37,27 @@ public class KafkaTopicManager {
             Set<String> existingTopics = admin.listTopics().names().get();
 
             if (!existingTopics.contains(topicName)) {
-                // если топика нет — создаем сразу с нужным числом партиций
+                // Если топика нет, создаем его сразу с нужным числом партиций
                 NewTopic newTopic = new NewTopic(topicName, targetPartitions, (short) 1);
                 admin.createTopics(Collections.singletonList(newTopic)).all().get();
-                log.info("created topic {} with {} partitions", topicName, targetPartitions);
+                log.info("Created Kafka topic: topic={}, partitions={}", topicName, targetPartitions);
             } else {
-                // если топик уже есть — проверяем число партиций
+                // Если топик уже существует, проверяем текущее число партиций
                 TopicDescription desc = admin.describeTopics(Collections.singletonList(topicName))
                         .topicNameValues().get(topicName).get();
 
                 int currentPartitions = desc.partitions().size();
                 if (currentPartitions < targetPartitions) {
-                    // увеличиваем количество партиций до целевого
                     admin.createPartitions(Map.of(topicName, NewPartitions.increaseTo(targetPartitions)))
                             .all().get();
-                    log.info("increased partitions for {} from {} to {}", topicName, currentPartitions, targetPartitions);
+                    log.info("Increased Kafka topic partitions: topic={}, from={}, to={}",
+                            topicName, currentPartitions, targetPartitions);
                 } else {
-                    log.info("topic {} already has {} partitions", topicName, currentPartitions);
+                    log.info("Kafka topic already configured: topic={}, partitions={}", topicName, currentPartitions);
                 }
             }
         } catch (Exception e) {
-            log.warn("failed to configure partitions for topic {}: {}", topicName, e.getMessage());
+            log.warn("Failed to configure Kafka topic partitions: topic={}, reason={}", topicName, e.getMessage());
         }
     }
 }

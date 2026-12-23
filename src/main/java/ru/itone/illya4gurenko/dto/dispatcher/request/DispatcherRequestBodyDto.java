@@ -5,7 +5,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
 import ru.itone.illya4gurenko.dto.dispatcher.DispatcherErrorDto;
 
 /**
- * корневой json запроса к сервису app-dispatcher
+ * Корневое тело JSON-запроса к сервису маршрутизации app-dispatcher.
  */
 @RegisterForReflection
 @JsonInclude(JsonInclude.Include.NON_NULL)

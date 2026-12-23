@@ -12,7 +12,7 @@ import ru.itone.illya4gurenko.service.ProduceService;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * фоновый поток последовательной отправки ответов в кафку
+ * Фоновый воркер последовательной отправки готовых ответов в выходной топик Kafka.
  */
 @ApplicationScoped
 public class ProduceWorker implements Runnable {
@@ -29,7 +29,7 @@ public class ProduceWorker implements Runnable {
     private KafkaProducer<String, String> producer;
 
     /**
-     * инициализация воркера конфигурацией и создание продюсера
+     * Инициализирует воркер конфигурацией и при необходимости создает продюсер Kafka.
      */
     public synchronized void init(AppChangerConfig config) {
         this.config = config;
@@ -39,11 +39,11 @@ public class ProduceWorker implements Runnable {
     }
 
     /**
-     * основной цикл отправки записей по одной штуке
+     * Выполняет цикл выборки готовых ответов и их отправки в выходной топик Kafka.
      */
     @Override
     public void run() {
-        log.info("starting produce worker thread on topic: {}", config.protocolOut);
+        log.info("Starting produce worker: topic={}", config.protocolOut);
 
         while (isRunning.get()) {
             try {
@@ -57,7 +57,7 @@ public class ProduceWorker implements Runnable {
                 Thread.currentThread().interrupt();
                 break;
             } catch (Exception e) {
-                log.error("error in produce worker loop", e);
+                log.error("Error in produce worker loop", e);
                 try {
                     Thread.sleep(200);
                 } catch (InterruptedException ex) {
@@ -66,11 +66,11 @@ public class ProduceWorker implements Runnable {
                 }
             }
         }
-        log.info("produce worker thread terminated");
+        log.info("Produce worker terminated");
     }
 
     /**
-     * остановка потока отправки и закрытие продюсера
+     * Останавливает цикл отправки и корректно закрывает продюсер Kafka.
      */
     public synchronized void stop() {
         isRunning.set(false);
@@ -79,7 +79,7 @@ public class ProduceWorker implements Runnable {
                 producer.flush();
                 producer.close();
             } catch (Exception e) {
-                log.error("error closing kafka producer", e);
+                log.error("Failed to close Kafka producer", e);
             }
             producer = null;
         }

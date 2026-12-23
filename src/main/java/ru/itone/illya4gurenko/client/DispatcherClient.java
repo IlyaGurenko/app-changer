@@ -1,8 +1,7 @@
 package ru.itone.illya4gurenko.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.micrometer.core.instrument.Measurement;
-import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanKind;
@@ -14,7 +13,8 @@ import io.opentelemetry.context.propagation.TextMapPropagator;
 import io.opentelemetry.context.propagation.TextMapSetter;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import ru.itone.illya4gurenko.config.AppConfig;
 import ru.itone.illya4gurenko.dto.dispatcher.response.DispatcherResponseBodyDto;
 
@@ -25,13 +25,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
 
 /**
- * rest-клиент для взаимодействия с сервисом app-dispatcher
+ * REST-клиент для взаимодействия с сервисом маршрутизации app-dispatcher.
  */
 @ApplicationScoped
 public class DispatcherClient {
+    private static final Logger log = LoggerFactory.getLogger(DispatcherClient.class);
 
     private static final String LOOKUP_METRIC = "itone_changer_dispatcher_lookup_total";
 
@@ -49,6 +49,9 @@ public class DispatcherClient {
     @Inject
     MeterRegistry meterRegistry;
 
+    /**
+     * Создает клиент диспетчера с HTTP-клиентом по умолчанию.
+     */
     @Inject
     public DispatcherClient(AppConfig appConfig, ObjectMapper objectMapper) {
         this(appConfig, objectMapper, HttpClient.newBuilder()
@@ -57,7 +60,7 @@ public class DispatcherClient {
     }
 
     /**
-     * конструктор клиента диспетчера для внедрения зависимостей и тестов
+     * Создает клиент диспетчера с заданным экземпляром HTTP-клиента.
      */
     public DispatcherClient(AppConfig appConfig, ObjectMapper objectMapper, HttpClient httpClient) {
         this.appConfig = appConfig;
@@ -66,33 +69,36 @@ public class DispatcherClient {
     }
 
     /**
-     * отправка post запроса к диспетчеру для получения источников данных
+     * Отправляет POST-запрос в app-dispatcher и возвращает источники данных для переданных счетов.
      */
     public DispatcherResponseBodyDto sendPost(Object requestBody) throws IOException, InterruptedException {
+        String url = appConfig.getDispatcherUrl();
         Tracer tracer = GlobalOpenTelemetry.getTracer("app-changer");
         Span span = tracer.spanBuilder("POST dispatcher")
                 .setSpanKind(SpanKind.CLIENT)
                 .setAttribute("http.request.method", "POST")
-                .setAttribute("url.full", appConfig.getDispatcherUrl())
+                .setAttribute("url.full", url)
                 .startSpan();
 
         try (Scope ignored = span.makeCurrent()) {
             String jsonPayload = objectMapper.writeValueAsString(requestBody);
             String authHeader = appConfig.getDispatcherBasicAuthHeader();
 
+            log.debug("Sending dispatcher lookup request: url={}", url);
+
             HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-                    .uri(URI.create(appConfig.getDispatcherUrl()))
+                    .uri(URI.create(url))
                     .timeout(Duration.ofSeconds(10))
                     .header("Content-Type", "application/json; charset=UTF-8")
                     .header("Accept", "application/json");
 
             if (authHeader != null && !authHeader.isBlank()) {
-                // передаем стандартный Authorization и кастомный Basic
+                // Передаем стандартный Authorization и кастомный Basic
                 requestBuilder.header("Authorization", authHeader);
                 requestBuilder.header("Basic", authHeader);
             }
 
-            // Прокидываем W3C traceparent в app-dispatcher, чтобы связать трейсы.
+            // Прокидываем W3C traceparent в app-dispatcher, чтобы связать трейсы
             TextMapPropagator propagator = GlobalOpenTelemetry.getPropagators().getTextMapPropagator();
             propagator.inject(Context.current(), requestBuilder, TRACE_HEADER_SETTER);
 
@@ -107,13 +113,13 @@ public class DispatcherClient {
             span.setAttribute("http.response.status_code", response.statusCode());
 
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.warn("Dispatcher returned non-success status: url={}, statusCode={}", url, response.statusCode());
                 span.setStatus(StatusCode.ERROR, "HTTP " + response.statusCode());
                 throw new IOException("Dispatcher returned HTTP " + response.statusCode() + ": " + response.body());
             }
 
             DispatcherResponseBodyDto result = objectMapper.readValue(response.body(), DispatcherResponseBodyDto.class);
             countLookup(result);
-            List<Meter> meters = meterRegistry.getMeters();
             return result;
         } catch (IOException | InterruptedException | RuntimeException e) {
             span.recordException(e);
@@ -125,7 +131,7 @@ public class DispatcherClient {
     }
 
     /**
-     * учитывает, вернул ли диспетчер хотя бы один маршрут (тег {@code found}).
+     * Фиксирует в метриках факт наличия хотя бы одного найденного маршрута в ответе диспетчера.
      */
     private void countLookup(DispatcherResponseBodyDto response) {
         boolean found = response != null

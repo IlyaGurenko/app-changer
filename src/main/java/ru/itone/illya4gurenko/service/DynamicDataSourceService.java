@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.Properties;
 
 /**
- * сервис управления динамическими подключениями к базам данных по jdbc_url
+ * Сервис управления динамическими JDBC-подключениями к базам данных по их URL.
  */
 @ApplicationScoped
 public class DynamicDataSourceService {
@@ -33,7 +33,7 @@ public class DynamicDataSourceService {
     Optional<String> defaultPassword;
 
     /**
-     * получение соединения к базе данных по jdbcUrl с быстрым таймаутом
+     * Открывает соединение к целевой базе данных по JDBC URL, используя пул по умолчанию или прямое подключение с короткими таймаутами.
      */
     public Connection getConnection(String jdbcUrl) throws SQLException {
         if (jdbcUrl == null || jdbcUrl.isBlank()) {
@@ -56,12 +56,12 @@ public class DynamicDataSourceService {
         props.setProperty("socketTimeout", "5");
         props.setProperty("loginTimeout", "3");
 
-        log.debug("establishing connection to dynamic db: {}", jdbcUrl);
+        log.debug("Establishing connection to dynamic datasource: jdbcUrl={}", jdbcUrl);
         return DriverManager.getConnection(jdbcUrl.trim(), props);
     }
 
     /**
-     * проверка совпадения адреса с дефолтным источником данных приложения
+     * Проверяет, соответствует ли переданный JDBC URL основному источнику данных приложения.
      */
     private boolean isDefaultDatasource(String jdbcUrl) {
         if (defaultJdbcUrl.isEmpty() || defaultDataSource == null) {

@@ -6,7 +6,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import ru.itone.illya4gurenko.security.AESCryptoService;
 
 /**
- * настройки приложения из application properties
+ * Конфигурационные параметры приложения, загружаемые из настроек Quarkus.
  */
 @ApplicationScoped
 public class AppConfig {
@@ -39,49 +39,49 @@ public class AppConfig {
     AESCryptoService cryptoService;
 
     /**
-     * заголовок basic auth для обращения к app-dispatcher
+     * Формирует заголовок Basic-аутентификации для обращений к сервису app-dispatcher.
      */
     public String getDispatcherBasicAuthHeader() {
         return cryptoService.buildBasicAuthHeader(dispatcherUsername, dispatcherPassword);
     }
 
     /**
-     * адрес брокера кафки
+     * Возвращает список адресов брокеров Kafka.
      */
     public String getKafkaBootstrapServers() {
         return kafkaBootstrapServers;
     }
 
     /**
-     * группа консьюмера по умолчанию
+     * Возвращает идентификатор группы консьюмера Kafka по умолчанию.
      */
     public String getKafkaGroupId() {
         return kafkaGroupId;
     }
 
     /**
-     * идентификатор текущей ноды приложения
+     * Возвращает идентификатор текущей ноды приложения.
      */
     public String getNodeId() {
         return nodeId;
     }
 
     /**
-     * url адрес эндпоинта app-dispatcher
+     * Возвращает URL эндпоинта сервиса app-dispatcher.
      */
     public String getDispatcherUrl() {
         return dispatcherUrl;
     }
 
     /**
-     * признак включенного обращения к app-dispatcher
+     * Возвращает признак включенной маршрутизации через сервис app-dispatcher.
      */
     public boolean isDispatcherEnabled() {
         return dispatcherEnabled;
     }
 
     /**
-     * jdbc url основного источника данных по умолчанию
+     * Возвращает JDBC URL основного источника данных приложения.
      */
     public String getDefaultJdbcUrl() {
         return defaultJdbcUrl;

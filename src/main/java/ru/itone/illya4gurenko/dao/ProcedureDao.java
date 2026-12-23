@@ -1,9 +1,9 @@
 package ru.itone.illya4gurenko.dao;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
-import io.micrometer.core.instrument.MeterRegistry;
 import org.hibernate.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * вызов хранимой процедуры расчета балансов через курсоры
+ * Слой вызова хранимой процедуры расчета балансов счетов через курсоры базы данных.
  */
 @ApplicationScoped
 public class ProcedureDao {
@@ -40,7 +40,7 @@ public class ProcedureDao {
     MeterRegistry meterRegistry;
 
     /**
-     * выполнение процедуры changer_data_account в текущей сессии бд
+     * Выполняет хранимую процедуру changer_data_account в текущей Hibernate-сессии базы данных.
      */
     public ProcedureResult executeChangerDataAccount(List<RequestEventDto> events) {
         long startNanos = System.nanoTime();
@@ -50,7 +50,7 @@ public class ProcedureDao {
                 try {
                     return executeInternal(conn, events);
                 } catch (SQLException e) {
-                    log.error("sql error during procedure execution", e);
+                    log.error("SQL error during stored procedure execution on default connection", e);
                     return new ProcedureResult(1, e.getMessage(), Map.of());
                 }
             });
@@ -63,8 +63,7 @@ public class ProcedureDao {
     }
 
     /**
-     * выполнение процедуры changer_data_account на переданном динамическом
-     * соединении
+     * Выполняет хранимую процедуру changer_data_account на переданном динамическом JDBC-соединении.
      */
     public ProcedureResult executeOnConnection(Connection conn, List<RequestEventDto> events) {
         if (events == null || events.isEmpty()) {
@@ -94,7 +93,7 @@ public class ProcedureDao {
                 } catch (SQLException ignored) {
                 }
             }
-            log.error("sql error during procedure execution on custom connection", e);
+            log.error("SQL error during stored procedure execution on dynamic connection", e);
             recordProcedure(startNanos, "dynamic", null);
             return new ProcedureResult(1, e.getMessage(), Map.of());
         } finally {
@@ -107,11 +106,15 @@ public class ProcedureDao {
         }
     }
 
+    /**
+     * Открывает входной курсор, вызывает процедуру расчета балансов и вычитывает результаты из выходного курсора.
+     */
     private ProcedureResult executeInternal(Connection conn, List<RequestEventDto> events) throws SQLException {
         if (events == null || events.isEmpty()) {
             return new ProcedureResult(0, null, Map.of());
         }
 
+        log.debug("Executing stored procedure: eventsCount={}", events.size());
         openInputCursor(conn, events);
 
         String callSql = "CALL \"ACC_APP_CHANGER\".changer_data_account(?, ?, ?, ?);";
@@ -135,7 +138,7 @@ public class ProcedureDao {
         }
 
         if (outCode != 0) {
-            log.error("procedure returned error code: {}, message: {}", outCode, outMessage);
+            log.error("Stored procedure returned error: code={}, message={}", outCode, outMessage);
             return new ProcedureResult(outCode, outMessage, Map.of());
         }
 
@@ -154,6 +157,9 @@ public class ProcedureDao {
         return new ProcedureResult(0, null, balances);
     }
 
+    /**
+     * Объявляет входной курсор базы данных со списком операций по счетам.
+     */
     private void openInputCursor(Connection conn, List<RequestEventDto> events) throws SQLException {
         StringBuilder sql = new StringBuilder("DECLARE ").append(CUR_IN_NAME).append(" CURSOR FOR VALUES ");
         for (int i = 0; i < events.size(); i++) {
@@ -178,7 +184,7 @@ public class ProcedureDao {
     }
 
     /**
-     * фиксирует длительность вызова процедуры и результат ({@code success}/{@code error}).
+     * Записывает в метрики длительность и исход выполнения хранимой процедуры.
      */
     private void recordProcedure(long startNanos, String db, ProcedureResult result) {
         String outcome = result != null && result.code() == 0 ? "success" : "error";

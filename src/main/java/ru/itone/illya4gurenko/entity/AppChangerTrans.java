@@ -7,10 +7,11 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+
 import java.time.ZonedDateTime;
 
 /**
- * сущность главной транзакционной таблицы
+ * JPA-сущность главной транзакционной таблицы обработки сообщений APP_CHANGER_TRANS.
  */
 @Entity
 @Table(name = "APP_CHANGER_TRANS", schema = "ACC_APP_CHANGER")

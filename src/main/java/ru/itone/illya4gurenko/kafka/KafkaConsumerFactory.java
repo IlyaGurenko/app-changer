@@ -10,7 +10,7 @@ import ru.itone.illya4gurenko.config.AppConfig;
 import java.util.Properties;
 
 /**
- * фабрика создания kafka консьюмеров
+ * Фабрика создания настроенных экземпляров KafkaConsumer.
  */
 @ApplicationScoped
 public class KafkaConsumerFactory {
@@ -19,7 +19,7 @@ public class KafkaConsumerFactory {
     AppConfig appConfig;
 
     /**
-     * создание консьюмера с кастомной или базовой группой
+     * Создает строковый KafkaConsumer с заданной или базовой группой потребления и ручным коммитом смещений.
      */
     public KafkaConsumer<String, String> createConsumer(String customGroupId) {
         Properties props = new Properties();

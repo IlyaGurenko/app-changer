@@ -16,7 +16,7 @@ import ru.itone.illya4gurenko.util.JsonUtils;
 import java.util.UUID;
 
 /**
- * сервис сохранения входящих сообщений кафки в базу данных
+ * Сервис разбора входящих сообщений из Kafka и их сохранения в базу данных.
  */
 @ApplicationScoped
 public class ConsumeService {
@@ -32,12 +32,12 @@ public class ConsumeService {
     String nodeId;
 
     /**
-     * разбор входящего json и создание транзакции со статусом received
+     * Разбирает метаданные входящего JSON-сообщения, создает транзакцию в статусе RECEIVED и записывает аудит.
      */
     @Transactional
     public void readAndSaveDb(AppChangerConfig config, String rawJson, String recordKey) {
         if (rawJson == null || rawJson.isBlank()) {
-            log.warn("received empty message from kafka, skipping");
+            log.warn("Received empty Kafka message, skipping");
             return;
         }
 
@@ -51,7 +51,7 @@ public class ConsumeService {
             if (dto.systemId() != null && !dto.systemId().isBlank()) systemId = dto.systemId();
             if (dto.eventType() != null && !dto.eventType().isBlank()) eventType = dto.eventType();
         } catch (Exception e) {
-            log.warn("could not parse metadata from json: {}", e.getMessage());
+            log.warn("Failed to parse metadata from incoming JSON: reason={}", e.getMessage());
             if (requestId == null || requestId.isBlank()) {
                 requestId = "unknown-req-" + UUID.randomUUID();
             }
@@ -60,6 +60,6 @@ public class ConsumeService {
         AppChangerTrans trans = transDao.insertReceived(config.protocolType, systemId, requestId, eventType, rawJson);
         ioMsgsDao.insertIoMsg(trans.id, config.protocolType, systemId, "IN", rawJson, nodeId);
 
-        log.info("persisted transaction: id={}, reqid={}, status=received", trans.id, requestId);
+        log.info("Persisted incoming transaction: transId={}, requestId={}, status=RECEIVED", trans.id, requestId);
     }
 }

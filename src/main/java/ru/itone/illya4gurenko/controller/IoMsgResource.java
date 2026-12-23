@@ -11,7 +11,7 @@ import ru.itone.illya4gurenko.dao.IoMsgsDao;
 import ru.itone.illya4gurenko.dto.IoMsgDto;
 
 /**
- * rest-контроллер для получения записей аудита APP_CHANGER_IO_MSGS
+ * REST-контроллер для чтения записей аудита сообщений из таблицы APP_CHANGER_IO_MSGS.
  */
 @Path("/api/io-msgs")
 @Produces(MediaType.APPLICATION_JSON)
@@ -21,7 +21,7 @@ public class IoMsgResource {
     IoMsgsDao ioMsgsDao;
 
     /**
-     * возвращает dto последней записи из APP_CHANGER_IO_MSGS (с опциональным фильтром dir=IN|OUT)
+     * Возвращает последнюю запись аудита сообщений с опциональной фильтрацией по направлению.
      */
     @GET
     @Path("/latest")
@@ -34,7 +34,7 @@ public class IoMsgResource {
     }
 
     /**
-     * возвращает dto записи из APP_CHANGER_IO_MSGS по requestId и направлению (IN / OUT)
+     * Возвращает запись аудита сообщений по идентификатору запроса и направлению обмена.
      */
     @GET
     @Path("/by-request")

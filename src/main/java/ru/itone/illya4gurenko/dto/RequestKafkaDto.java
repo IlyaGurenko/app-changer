@@ -2,10 +2,11 @@ package ru.itone.illya4gurenko.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.quarkus.runtime.annotations.RegisterForReflection;
+
 import java.util.List;
 
 /**
- * корневой json входящего сообщения из кафки
+ * Корневая структура входящего JSON-сообщения из топика Kafka.
  */
 @RegisterForReflection
 @JsonIgnoreProperties(ignoreUnknown = true)

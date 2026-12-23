@@ -9,7 +9,7 @@ import ru.itone.illya4gurenko.service.ProcessingService;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * фоновый поток последовательной обработки транзакций
+ * Фоновый воркер последовательной обработки входящих транзакций из базы данных.
  */
 @ApplicationScoped
 public class ProcessingWorker implements Runnable {
@@ -21,11 +21,11 @@ public class ProcessingWorker implements Runnable {
     private final AtomicBoolean isRunning = new AtomicBoolean(true);
 
     /**
-     * основной цикл обработки записей по одной штуке
+     * Выполняет цикл выборки и обработки ожидающих транзакций до остановки воркера.
      */
     @Override
     public void run() {
-        log.info("starting processing worker thread");
+        log.info("Starting processing worker");
 
         while (isRunning.get()) {
             try {
@@ -39,7 +39,7 @@ public class ProcessingWorker implements Runnable {
                 Thread.currentThread().interrupt();
                 break;
             } catch (Exception e) {
-                log.error("error in processing worker loop", e);
+                log.error("Error in processing worker loop", e);
                 try {
                     Thread.sleep(200);
                 } catch (InterruptedException ex) {
@@ -48,11 +48,11 @@ public class ProcessingWorker implements Runnable {
                 }
             }
         }
-        log.info("processing worker thread terminated");
+        log.info("Processing worker terminated");
     }
 
     /**
-     * остановка потока обработки
+     * Сигнализирует воркеру обработки о необходимости завершения работы.
      */
     public void stop() {
         isRunning.set(false);

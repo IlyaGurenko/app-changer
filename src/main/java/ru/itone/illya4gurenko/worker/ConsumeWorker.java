@@ -17,7 +17,7 @@ import java.util.Collections;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * фоновый поток вычитки сообщений из входного топика кафки
+ * Фоновый воркер вычитки входящих сообщений из топика Kafka и передачи их на сохранение.
  */
 @ApplicationScoped
 public class ConsumeWorker implements Runnable {
@@ -34,28 +34,27 @@ public class ConsumeWorker implements Runnable {
     private KafkaConsumer<String, String> consumer;
 
     /**
-     * инициализация воркера конфигурацией
+     * Инициализирует воркер конфигурацией входного протокола и топика.
      */
     public void init(AppChangerConfig config) {
         this.config = config;
     }
 
     /**
-     * основной цикл поллинга и коммита оффсета
+     * Выполняет цикл опроса входного топика Kafka, сохранения записей в базу данных и фиксации смещений.
      */
     @Override
     public void run() {
-        log.info("starting consume worker thread on topic: {}", config.protocolIn);
+        log.info("Starting consume worker: topic={}", config.protocolIn);
         this.consumer = consumerFactory.createConsumer(null);
         consumer.subscribe(Collections.singletonList(config.protocolIn));
 
         try {
             while (isRunning.get()) {
-
                 ConsumerRecords<String, String> records = consumer.poll(Duration.ofMillis(1000));
                 if (records.isEmpty()) continue;
 
-                log.info("polled {} records from topic", records.count());
+                log.info("Polled Kafka batch: topic={}, count={}", config.protocolIn, records.count());
 
                 for (ConsumerRecord<String, String> record : records) {
                     consumeService.readAndSaveDb(config, record.value(), record.key());
@@ -63,17 +62,19 @@ public class ConsumeWorker implements Runnable {
                 consumer.commitSync();
             }
         } catch (WakeupException e) {
-            if (isRunning.get()) log.error("unexpected wakeup", e);
+            if (isRunning.get()) {
+                log.error("Unexpected wakeup in consume worker", e);
+            }
         } catch (Exception e) {
-            log.error("fatal error in consume worker loop", e);
+            log.error("Fatal error in consume worker loop", e);
         } finally {
             if (consumer != null) consumer.close();
-            log.info("consume worker thread terminated");
+            log.info("Consume worker terminated");
         }
     }
 
     /**
-     * остановка потока вычитки
+     * Сигнализирует воркеру о завершении работы и прерывает ожидание опроса Kafka.
      */
     public void stop() {
         isRunning.set(false);

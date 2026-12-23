@@ -7,10 +7,11 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+
 import java.time.ZonedDateTime;
 
 /**
- * сущность таблицы аудита входящих и исходящих сообщений
+ * JPA-сущность таблицы аудита входящих и исходящих сообщений APP_CHANGER_IO_MSGS.
  */
 @Entity
 @Table(name = "APP_CHANGER_IO_MSGS", schema = "ACC_APP_CHANGER")

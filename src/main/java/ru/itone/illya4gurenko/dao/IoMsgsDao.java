@@ -9,13 +9,13 @@ import ru.itone.illya4gurenko.entity.AppChangerTrans;
 import java.time.ZonedDateTime;
 
 /**
- * запись и чтение аудита сообщений в базе данных
+ * Слой доступа к данным аудита входящих и исходящих сообщений.
  */
 @ApplicationScoped
 public class IoMsgsDao {
 
     /**
-     * сохранение входящего или исходящего сообщения
+     * Сохраняет запись аудита входящего или исходящего сообщения в базу данных.
      */
     @Transactional
     public void insertIoMsg(Long transId, String protocolType, String msgType, String dir, String msg, String nodeId) {
@@ -31,7 +31,7 @@ public class IoMsgsDao {
     }
 
     /**
-     * получение последней записи аудита (опционально с фильтром по направлению IN / OUT)
+     * Возвращает последнюю запись аудита сообщений с опциональным фильтром по направлению.
      */
     public IoMsgDto findLatest(String dir) {
         AppChangerIoMsg ioMsg;
@@ -44,7 +44,7 @@ public class IoMsgsDao {
     }
 
     /**
-     * получение записи аудита по requestId транзакции и направлению (IN / OUT)
+     * Находит запись аудита по идентификатору запроса транзакции и направлению сообщения.
      */
     public IoMsgDto findByRequestIdAndDir(String requestId, String dir) {
         if (requestId == null || requestId.isBlank() || dir == null || dir.isBlank()) {
@@ -62,6 +62,9 @@ public class IoMsgsDao {
         return toDto(ioMsg, trans.requestId);
     }
 
+    /**
+     * Преобразует сущность аудита сообщения в объект передачи данных с подстановкой идентификатора запроса.
+     */
     private IoMsgDto toDto(AppChangerIoMsg ioMsg, String knownRequestId) {
         if (ioMsg == null) {
             return null;
